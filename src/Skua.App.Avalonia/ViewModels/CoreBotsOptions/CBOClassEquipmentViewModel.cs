@@ -2,9 +2,11 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Skua.Core.Interfaces;
 using Skua.Core.Models.Items;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 namespace Skua.App.Avalonia.ViewModels.CoreBotsOptions;
 public partial class CBOClassEquipmentViewModel : ObservableObject, IManageCBOptions
 {
@@ -67,21 +69,53 @@ private string? _selectedBossWeapon;
 private string? _selectedBossPet;
 [ObservableProperty]
 private string? _selectedBossGroundItem;
-[RelayCommand]
-private void RefreshInventory()
+private (List<string> Helms, List<string> Armors, List<string> Capes, List<string> Weapons, List<string> Pets, List<string> GroundItems) ReadInventoryFromGame()
 {
-Helms = _inventory.Items?.Where(i => i.Category == ItemCategory.Helm && i.EnhancementLevel > 0).Select(i => i.Name).OrderBy(name => name).ToList() ?? new List<string>();
-Armors = _inventory.Items?.Where(i => i.Category == ItemCategory.Armor).Select(i => i.Name).OrderBy(name => name).ToList() ?? new List<string>();
-Capes = _inventory.Items?.Where(i => i.Category == ItemCategory.Cape && i.EnhancementLevel > 0).Select(i => i.Name).OrderBy(name => name).ToList() ?? new List<string>();
-Weapons = _inventory.Items?.Where(i => i.ItemGroup == "Weapon" && i.EnhancementLevel > 0).Select(i => i.Name).OrderBy(name => name).ToList() ?? new List<string>();
-Pets = _inventory.Items?.Where(i => i.Category == ItemCategory.Pet).Select(i => i.Name).OrderBy(name => name).ToList() ?? new List<string>();
-GroundItems = _inventory.Items?.Where(i => i.Category == ItemCategory.Misc).Select(i => i.Name).OrderBy(name => name).ToList() ?? new List<string>();
+List<InventoryItem>? items = null;
+try { items = _inventory.Items; } catch { }
+if (items is null)
+return (new(), new(), new(), new(), new(), new());
+return (
+items.Where(i => i.Category == ItemCategory.Helm && i.EnhancementLevel > 0 && !string.IsNullOrWhiteSpace(i.Name)).Select(i => i.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
+items.Where(i => i.Category == ItemCategory.Armor && !string.IsNullOrWhiteSpace(i.Name)).Select(i => i.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
+items.Where(i => i.Category == ItemCategory.Cape && i.EnhancementLevel > 0 && !string.IsNullOrWhiteSpace(i.Name)).Select(i => i.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
+items.Where(i => i.ItemGroup == "Weapon" && i.EnhancementLevel > 0 && !string.IsNullOrWhiteSpace(i.Name)).Select(i => i.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
+items.Where(i => i.Category == ItemCategory.Pet && !string.IsNullOrWhiteSpace(i.Name)).Select(i => i.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
+items.Where(i => i.Category == ItemCategory.Misc && !string.IsNullOrWhiteSpace(i.Name)).Select(i => i.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList()
+);
+}
+public Task EnsureInventoryLoadedAsync() => RefreshInventoryAsync();
+[RelayCommand]
+private async Task RefreshInventoryAsync()
+{
+var (helms, armors, capes, weapons, pets, ground) = await Task.Run(ReadInventoryFromGame);
+MergeSelected(helms, SelectedSoloHelm, SelectedFarmHelm, SelectedDodgeHelm, SelectedBossHelm);
+MergeSelected(armors, SelectedSoloArmor, SelectedFarmArmor, SelectedDodgeArmor, SelectedBossArmor);
+MergeSelected(capes, SelectedSoloCape, SelectedFarmCape, SelectedDodgeCape, SelectedBossCape);
+MergeSelected(weapons, SelectedSoloWeapon, SelectedFarmWeapon, SelectedDodgeWeapon, SelectedBossWeapon);
+MergeSelected(pets, SelectedSoloPet, SelectedFarmPet, SelectedDodgePet, SelectedBossPet);
+MergeSelected(ground, SelectedSoloGroundItem, SelectedFarmGroundItem, SelectedDodgeGroundItem, SelectedBossGroundItem);
+Helms = helms;
+Armors = armors;
+Capes = capes;
+Weapons = weapons;
+Pets = pets;
+GroundItems = ground;
 OnPropertyChanged(nameof(Helms));
 OnPropertyChanged(nameof(Armors));
 OnPropertyChanged(nameof(Capes));
 OnPropertyChanged(nameof(Weapons));
 OnPropertyChanged(nameof(Pets));
 OnPropertyChanged(nameof(GroundItems));
+}
+private static void MergeSelected(List<string> list, params string?[] selected)
+{
+foreach (string? item in selected)
+{
+if (!string.IsNullOrWhiteSpace(item) && !list.Any(x => string.Equals(x, item, StringComparison.OrdinalIgnoreCase)))
+list.Add(item);
+}
+list.Sort(StringComparer.OrdinalIgnoreCase);
 }
 public StringBuilder Save(StringBuilder builder)
 {
@@ -161,12 +195,18 @@ if (!string.IsNullOrEmpty(SelectedBossPet = GetValue("Pet4Select")))
 Pets.Add(SelectedBossPet);
 if (!string.IsNullOrEmpty(SelectedBossGroundItem = GetValue("GroundItem4Select")))
 GroundItems.Add(SelectedBossGroundItem);
-Helms.Sort(System.StringComparer.OrdinalIgnoreCase);
-Armors.Sort(System.StringComparer.OrdinalIgnoreCase);
-Capes.Sort(System.StringComparer.OrdinalIgnoreCase);
-Weapons.Sort(System.StringComparer.OrdinalIgnoreCase);
-Pets.Sort(System.StringComparer.OrdinalIgnoreCase);
-GroundItems.Sort(System.StringComparer.OrdinalIgnoreCase);
+MergeSelected(Helms, SelectedSoloHelm, SelectedFarmHelm, SelectedDodgeHelm, SelectedBossHelm);
+MergeSelected(Armors, SelectedSoloArmor, SelectedFarmArmor, SelectedDodgeArmor, SelectedBossArmor);
+MergeSelected(Capes, SelectedSoloCape, SelectedFarmCape, SelectedDodgeCape, SelectedBossCape);
+MergeSelected(Weapons, SelectedSoloWeapon, SelectedFarmWeapon, SelectedDodgeWeapon, SelectedBossWeapon);
+MergeSelected(Pets, SelectedSoloPet, SelectedFarmPet, SelectedDodgePet, SelectedBossPet);
+MergeSelected(GroundItems, SelectedSoloGroundItem, SelectedFarmGroundItem, SelectedDodgeGroundItem, SelectedBossGroundItem);
+OnPropertyChanged(nameof(Helms));
+OnPropertyChanged(nameof(Armors));
+OnPropertyChanged(nameof(Capes));
+OnPropertyChanged(nameof(Weapons));
+OnPropertyChanged(nameof(Pets));
+OnPropertyChanged(nameof(GroundItems));
 string GetValue(string key) => values.TryGetValue(key, out string? value) ? value : string.Empty;
 }
 }

@@ -100,7 +100,7 @@ public static bool Contains(float screenX, float screenY)
 try
 {
 AWebView? view = Live();
-if (view is null || !view.IsShown || view.Alpha == 0f)
+if (view is null || !view.IsShown || view.Alpha == 0f || IsParked)
 return false;
 int[] location = new int[2];
 view.GetLocationOnScreen(location);

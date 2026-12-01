@@ -1,7 +1,7 @@
 # MVS version file, read by the app to offer updates and show notices.
-version: 1.0.7
+version: 1.0.7.1
 release_url: https://github.com/Arglax/MVS/releases/latest
-apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v1-0-7.apk
-notice_id: 2026-11-28-1.0.7
-notice_title: MVS 1.0.7
-notice_text: New Run on all clients on the Army page (one server and room for the whole team), VibeSkua 2.1.6, usage stats and crash reports working again, the Shizuku Boost crash fixed, and army scripts no longer stuck waiting.
+apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v1-0-7-1.apk
+notice_id: 2026-12-02-1.0.7.1
+notice_title: MVS 1.0.7.1
+notice_text: Patch hotfix only.

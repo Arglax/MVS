@@ -7,15 +7,17 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 namespace Skua.App.Avalonia.ViewModels.CoreBotsOptions;
 public partial class CBOClassSelectViewModel : ObservableObject, IManageCBOptions
 {
 private const string CurrentClassOption = "[Current]";
-public CBOClassSelectViewModel(IScriptInventory inventory, IAdvancedSkillContainer advancedSkills, IScriptPlayer player)
+public CBOClassSelectViewModel(IScriptInventory inventory, IAdvancedSkillContainer advancedSkills, IScriptPlayer player, IScriptBank? bank = null)
 {
 _inventory = inventory;
 _advancedSkills = advancedSkills;
 _player = player;
+_bank = bank;
 }
 public List<string> PlayerClasses { get; private set; } = new();
 private string? _selectedSoloClass;
@@ -26,53 +28,13 @@ set
 {
 if (SetProperty(ref _selectedSoloClass, value) && value is not null)
 {
-SoloUseModes = new();
-SoloModeStrings = new();
-string classToUse = value;
-if (value == CurrentClassOption)
-{
-classToUse = _player.CurrentClass?.Name ?? string.Empty;
-if (string.IsNullOrEmpty(classToUse))
-{
-SoloUseModes.Add(ClassUseMode.Base);
-}
-else
-{
-HashSet<ClassUseMode> skillModes = new();
-foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
-{
-if (skill.ClassName == classToUse)
-skillModes.Add(skill.ClassUseMode);
-}
-if (skillModes.Count > 0)
-{
-SoloUseModes.AddRange(skillModes);
-}
-else
-{
-SoloUseModes.Add(ClassUseMode.Base);
-EnsureSkillEntryExists(classToUse);
-}
-}
-}
-else
-{
-foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
-{
-if (skill.ClassName == classToUse)
-SoloUseModes.Add(skill.ClassUseMode);
-}
-}
-Dictionary<string, List<string>> classModes = _advancedSkills.GetAvailableClassModes();
-if (classModes.TryGetValue(classToUse, out List<string>? modes))
-{
-SoloModeStrings.AddRange(modes.OrderBy(x => x));
-}
+(SoloUseModes, SoloModeStrings) = ModesFor(value);
 OnPropertyChanged(nameof(SoloUseModes));
 OnPropertyChanged(nameof(SoloModeStrings));
-SelectedSoloUseMode ??= SoloUseModes.FirstOrDefault();
-if (SelectedSoloModeString is null && SoloModeStrings.Count > 0)
+if (SelectedSoloModeString is null || !SoloModeStrings.Contains(SelectedSoloModeString))
 SelectedSoloModeString = SoloModeStrings.FirstOrDefault();
+if (SelectedSoloUseMode is null || !SoloUseModes.Contains(SelectedSoloUseMode.Value))
+SelectedSoloUseMode = SoloUseModes.Count > 0 ? SoloUseModes[0] : ClassUseMode.Base;
 }
 }
 }
@@ -103,53 +65,13 @@ set
 {
 if (SetProperty(ref _selectedFarmClass, value) && value is not null)
 {
-FarmUseModes = new();
-FarmModeStrings = new();
-string classToUse = value;
-if (value == CurrentClassOption)
-{
-classToUse = _player.CurrentClass?.Name ?? string.Empty;
-if (string.IsNullOrEmpty(classToUse))
-{
-FarmUseModes.Add(ClassUseMode.Base);
-}
-else
-{
-HashSet<ClassUseMode> skillModes = new();
-foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
-{
-if (skill.ClassName == classToUse)
-skillModes.Add(skill.ClassUseMode);
-}
-if (skillModes.Count > 0)
-{
-FarmUseModes.AddRange(skillModes);
-}
-else
-{
-FarmUseModes.Add(ClassUseMode.Base);
-EnsureSkillEntryExists(classToUse);
-}
-}
-}
-else
-{
-foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
-{
-if (skill.ClassName == classToUse)
-FarmUseModes.Add(skill.ClassUseMode);
-}
-}
-Dictionary<string, List<string>> classModes = _advancedSkills.GetAvailableClassModes();
-if (classModes.TryGetValue(classToUse, out List<string>? modes))
-{
-FarmModeStrings.AddRange(modes.OrderBy(x => x));
-}
+(FarmUseModes, FarmModeStrings) = ModesFor(value);
 OnPropertyChanged(nameof(FarmUseModes));
 OnPropertyChanged(nameof(FarmModeStrings));
-SelectedFarmUseMode ??= FarmUseModes.FirstOrDefault();
-if (SelectedFarmModeString is null && FarmModeStrings.Count > 0)
+if (SelectedFarmModeString is null || !FarmModeStrings.Contains(SelectedFarmModeString))
 SelectedFarmModeString = FarmModeStrings.FirstOrDefault();
+if (SelectedFarmUseMode is null || !FarmUseModes.Contains(SelectedFarmUseMode.Value))
+SelectedFarmUseMode = FarmUseModes.Count > 0 ? FarmUseModes[0] : ClassUseMode.Base;
 }
 }
 }
@@ -180,53 +102,13 @@ set
 {
 if (SetProperty(ref _selectedDodgeClass, value) && value is not null)
 {
-DodgeUseModes = new();
-DodgeModeStrings = new();
-string classToUse = value;
-if (value == CurrentClassOption)
-{
-classToUse = _player.CurrentClass?.Name ?? string.Empty;
-if (string.IsNullOrEmpty(classToUse))
-{
-DodgeUseModes.Add(ClassUseMode.Base);
-}
-else
-{
-HashSet<ClassUseMode> skillModes = new();
-foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
-{
-if (skill.ClassName == classToUse)
-skillModes.Add(skill.ClassUseMode);
-}
-if (skillModes.Count > 0)
-{
-DodgeUseModes.AddRange(skillModes);
-}
-else
-{
-DodgeUseModes.Add(ClassUseMode.Base);
-EnsureSkillEntryExists(classToUse);
-}
-}
-}
-else
-{
-foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
-{
-if (skill.ClassName == classToUse)
-DodgeUseModes.Add(skill.ClassUseMode);
-}
-}
-Dictionary<string, List<string>> classModes = _advancedSkills.GetAvailableClassModes();
-if (classModes.TryGetValue(classToUse, out List<string>? modes))
-{
-DodgeModeStrings.AddRange(modes.OrderBy(x => x));
-}
+(DodgeUseModes, DodgeModeStrings) = ModesFor(value);
 OnPropertyChanged(nameof(DodgeUseModes));
 OnPropertyChanged(nameof(DodgeModeStrings));
-SelectedDodgeUseMode ??= DodgeUseModes.FirstOrDefault();
-if (SelectedDodgeModeString is null && DodgeModeStrings.Count > 0)
+if (SelectedDodgeModeString is null || !DodgeModeStrings.Contains(SelectedDodgeModeString))
 SelectedDodgeModeString = DodgeModeStrings.FirstOrDefault();
+if (SelectedDodgeUseMode is null || !DodgeUseModes.Contains(SelectedDodgeUseMode.Value))
+SelectedDodgeUseMode = DodgeUseModes.Count > 0 ? DodgeUseModes[0] : ClassUseMode.Base;
 }
 }
 }
@@ -257,53 +139,13 @@ set
 {
 if (SetProperty(ref _selectedBossClass, value) && value is not null)
 {
-BossUseModes = new();
-BossModeStrings = new();
-string classToUse = value;
-if (value == CurrentClassOption)
-{
-classToUse = _player.CurrentClass?.Name ?? string.Empty;
-if (string.IsNullOrEmpty(classToUse))
-{
-BossUseModes.Add(ClassUseMode.Base);
-}
-else
-{
-HashSet<ClassUseMode> skillModes = new();
-foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
-{
-if (skill.ClassName == classToUse)
-skillModes.Add(skill.ClassUseMode);
-}
-if (skillModes.Count > 0)
-{
-BossUseModes.AddRange(skillModes);
-}
-else
-{
-BossUseModes.Add(ClassUseMode.Base);
-EnsureSkillEntryExists(classToUse);
-}
-}
-}
-else
-{
-foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
-{
-if (skill.ClassName == classToUse)
-BossUseModes.Add(skill.ClassUseMode);
-}
-}
-Dictionary<string, List<string>> classModes = _advancedSkills.GetAvailableClassModes();
-if (classModes.TryGetValue(classToUse, out List<string>? modes))
-{
-BossModeStrings.AddRange(modes.OrderBy(x => x));
-}
+(BossUseModes, BossModeStrings) = ModesFor(value);
 OnPropertyChanged(nameof(BossUseModes));
 OnPropertyChanged(nameof(BossModeStrings));
-SelectedBossUseMode ??= BossUseModes.FirstOrDefault();
-if (SelectedBossModeString is null && BossModeStrings.Count > 0)
+if (SelectedBossModeString is null || !BossModeStrings.Contains(SelectedBossModeString))
 SelectedBossModeString = BossModeStrings.FirstOrDefault();
+if (SelectedBossUseMode is null || !BossUseModes.Contains(SelectedBossUseMode.Value))
+SelectedBossUseMode = BossUseModes.Count > 0 ? BossUseModes[0] : ClassUseMode.Base;
 }
 }
 }
@@ -329,15 +171,45 @@ private bool _useBossEquipment;
 private readonly IScriptInventory _inventory;
 private readonly IAdvancedSkillContainer _advancedSkills;
 private readonly IScriptPlayer _player;
+private readonly IScriptBank? _bank;
+private string _currentClassName = string.Empty;
+private (List<ClassUseMode> Modes, List<string> Presets) ModesFor(string value)
+{
+string classToUse = value == CurrentClassOption
+? (!string.IsNullOrEmpty(_currentClassName) ? _currentClassName : (!OperatingSystem.IsAndroid() ? _player.CurrentClass?.Name ?? string.Empty : string.Empty))
+: value;
+List<ClassUseMode> modes = new();
+List<string> presets = new();
+if (string.IsNullOrEmpty(classToUse))
+{
+modes.Add(ClassUseMode.Base);
+return (modes, presets);
+}
+foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
+{
+if (string.Equals(skill.ClassName, classToUse, StringComparison.OrdinalIgnoreCase) && !modes.Contains(skill.ClassUseMode))
+modes.Add(skill.ClassUseMode);
+}
+if (modes.Count == 0)
+{
+modes.Add(ClassUseMode.Base);
+EnsureSkillEntryExists(classToUse);
+}
+Dictionary<string, List<string>> classModes = _advancedSkills.GetAvailableClassModes();
+List<string>? named = classModes.TryGetValue(classToUse, out List<string>? m) ? m
+: classModes.FirstOrDefault(kv => string.Equals(kv.Key, classToUse, StringComparison.OrdinalIgnoreCase)).Value;
+if (named is not null)
+presets.AddRange(named.Distinct().OrderBy(x => x));
+if (presets.Count == 0)
+presets.AddRange(modes.Select(x => x.ToString()));
+return (modes, presets);
+}
 private void SortPlayerClasses()
 {
-if (PlayerClasses.Count <= 1)
-{
-return;
-}
 List<string> sortedClasses = PlayerClasses
-.Where(name => name != CurrentClassOption)
-.OrderBy(name => name, System.StringComparer.OrdinalIgnoreCase)
+.Where(name => !string.IsNullOrWhiteSpace(name) && name != CurrentClassOption)
+.Distinct(StringComparer.OrdinalIgnoreCase)
+.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
 .ToList();
 PlayerClasses = new List<string> { CurrentClassOption };
 PlayerClasses.AddRange(sortedClasses);
@@ -348,7 +220,7 @@ private void EnsureSkillEntryExists(string className)
 bool exists = false;
 foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
 {
-if (skill.ClassName == className)
+if (string.Equals(skill.ClassName, className, StringComparison.OrdinalIgnoreCase))
 {
 exists = true;
 break;
@@ -360,19 +232,93 @@ AdvancedSkill newSkill = new(className, "1 | 2 | 3 | 4", 100, ClassUseMode.Base,
 _advancedSkills.Add(newSkill);
 }
 }
-[RelayCommand]
-private void ReloadClasses()
+private (List<string> Classes, string CurrentClass) ReadOwnedClassesFromGame()
 {
-PlayerClasses = new List<string> { CurrentClassOption };
-if (_inventory.Items is not null)
+HashSet<string> owned = new(StringComparer.OrdinalIgnoreCase);
+try
 {
-foreach (InventoryItem item in _inventory.Items)
+if (_inventory.Items is { } items)
 {
-if (item.Category == ItemCategory.Class && item.EnhancementLevel > 0)
-PlayerClasses.Add(item.Name);
+foreach (InventoryItem item in items)
+{
+if (item.Category == ItemCategory.Class && !string.IsNullOrWhiteSpace(item.Name))
+owned.Add(item.Name);
 }
+}
+}
+catch { }
+try
+{
+if (_bank?.Items is { } bankItems)
+{
+foreach (InventoryItem item in bankItems)
+{
+if (item.Category == ItemCategory.Class && !string.IsNullOrWhiteSpace(item.Name))
+owned.Add(item.Name);
+}
+}
+}
+catch { }
+string currentClass = string.Empty;
+try
+{
+currentClass = _player.CurrentClass?.Name ?? string.Empty;
+if (!string.IsNullOrWhiteSpace(currentClass))
+owned.Add(currentClass);
+}
+catch { }
+return (owned.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(), currentClass);
+}
+private void ApplyOwnedClasses(List<string> ownedClasses, string currentClassName, bool preserveSelections)
+{
+_currentClassName = currentClassName;
+string? soloClass = preserveSelections ? SelectedSoloClass : null;
+string? farmClass = preserveSelections ? SelectedFarmClass : null;
+string? dodgeClass = preserveSelections ? SelectedDodgeClass : null;
+string? bossClass = preserveSelections ? SelectedBossClass : null;
+(bool Equip, ClassUseMode? Mode, string? Preset) solo = (UseSoloEquipment, SelectedSoloUseMode, SelectedSoloModeString);
+(bool Equip, ClassUseMode? Mode, string? Preset) farm = (UseFarmEquipment, SelectedFarmUseMode, SelectedFarmModeString);
+(bool Equip, ClassUseMode? Mode, string? Preset) dodge = (UseDodgeEquipment, SelectedDodgeUseMode, SelectedDodgeModeString);
+(bool Equip, ClassUseMode? Mode, string? Preset) boss = (UseBossEquipment, SelectedBossUseMode, SelectedBossModeString);
+PlayerClasses = new List<string> { CurrentClassOption };
+PlayerClasses.AddRange(ownedClasses);
+if (preserveSelections)
+{
+AddIfMissing(soloClass);
+AddIfMissing(farmClass);
+AddIfMissing(dodgeClass);
+AddIfMissing(bossClass);
 }
 SortPlayerClasses();
+if (preserveSelections)
+{
+SelectedSoloClass = MatchClass(soloClass);
+OnPropertyChanged(nameof(SelectedSoloClass));
+UseSoloEquipment = solo.Equip;
+SelectedSoloUseMode = solo.Mode;
+if (solo.Preset is not null && SoloModeStrings.Contains(solo.Preset))
+SelectedSoloModeString = solo.Preset;
+SelectedFarmClass = MatchClass(farmClass);
+OnPropertyChanged(nameof(SelectedFarmClass));
+UseFarmEquipment = farm.Equip;
+SelectedFarmUseMode = farm.Mode;
+if (farm.Preset is not null && FarmModeStrings.Contains(farm.Preset))
+SelectedFarmModeString = farm.Preset;
+SelectedDodgeClass = MatchClass(dodgeClass);
+OnPropertyChanged(nameof(SelectedDodgeClass));
+UseDodgeEquipment = dodge.Equip;
+SelectedDodgeUseMode = dodge.Mode;
+if (dodge.Preset is not null && DodgeModeStrings.Contains(dodge.Preset))
+SelectedDodgeModeString = dodge.Preset;
+SelectedBossClass = MatchClass(bossClass);
+OnPropertyChanged(nameof(SelectedBossClass));
+UseBossEquipment = boss.Equip;
+SelectedBossUseMode = boss.Mode;
+if (boss.Preset is not null && BossModeStrings.Contains(boss.Preset))
+SelectedBossModeString = boss.Preset;
+}
+else
+{
 SoloUseModes = new();
 SelectedSoloClass = null;
 SelectedSoloUseMode = null;
@@ -386,35 +332,34 @@ BossUseModes = new();
 SelectedBossClass = null;
 SelectedBossUseMode = null;
 }
-[RelayCommand]
-private void RefreshClasses()
+}
+private void AddIfMissing(string? className)
 {
-(bool Equip, ClassUseMode? Mode, string? Preset) solo = (UseSoloEquipment, SelectedSoloUseMode, SelectedSoloModeString);
-(bool Equip, ClassUseMode? Mode, string? Preset) farm = (UseFarmEquipment, SelectedFarmUseMode, SelectedFarmModeString);
-(bool Equip, ClassUseMode? Mode, string? Preset) dodge = (UseDodgeEquipment, SelectedDodgeUseMode, SelectedDodgeModeString);
-(bool Equip, ClassUseMode? Mode, string? Preset) boss = (UseBossEquipment, SelectedBossUseMode, SelectedBossModeString);
-Dictionary<string, string> selections = new();
-AddClassSelection(selections, "Solo", SelectedSoloClass);
-AddClassSelection(selections, "Farm", SelectedFarmClass);
-AddClassSelection(selections, "Dodge", SelectedDodgeClass);
-AddClassSelection(selections, "Boss", SelectedBossClass);
-SetValues(selections);
-UseSoloEquipment = solo.Equip;
-SelectedSoloUseMode = solo.Mode;
-if (solo.Preset is not null)
-SelectedSoloModeString = solo.Preset;
-UseFarmEquipment = farm.Equip;
-SelectedFarmUseMode = farm.Mode;
-if (farm.Preset is not null)
-SelectedFarmModeString = farm.Preset;
-UseDodgeEquipment = dodge.Equip;
-SelectedDodgeUseMode = dodge.Mode;
-if (dodge.Preset is not null)
-SelectedDodgeModeString = dodge.Preset;
-UseBossEquipment = boss.Equip;
-SelectedBossUseMode = boss.Mode;
-if (boss.Preset is not null)
-SelectedBossModeString = boss.Preset;
+if (!string.IsNullOrWhiteSpace(className) && !PlayerClasses.Any(c => string.Equals(c, className, StringComparison.OrdinalIgnoreCase)))
+PlayerClasses.Add(className);
+}
+private string? MatchClass(string? className)
+{
+if (string.IsNullOrWhiteSpace(className))
+return null;
+return PlayerClasses.FirstOrDefault(c => string.Equals(c, className, StringComparison.OrdinalIgnoreCase)) ?? className;
+}
+private Task? _loadingTask;
+public Task EnsureClassesLoadedAsync() => RefreshClassesAsync();
+[RelayCommand]
+private Task ReloadClassesAsync() => RefreshClassesAsync();
+[RelayCommand]
+private async Task RefreshClassesAsync()
+{
+if (_loadingTask is { IsCompleted: false } running)
+{
+await running;
+return;
+}
+Task<(List<string> Classes, string CurrentClass)> task = Task.Run(ReadOwnedClassesFromGame);
+_loadingTask = task;
+(List<string> classes, string current) = await task;
+ApplyOwnedClasses(classes, current, preserveSelections: true);
 }
 private static void AddClassSelection(Dictionary<string, string> selections, string slot, string? className)
 {
@@ -443,16 +388,21 @@ return builder;
 }
 public void SetValues(Dictionary<string, string> values)
 {
-ReloadClasses();
-if (values.ContainsKey("SoloClassSelect"))
-{
-string soloClassValue = values["SoloClassSelect"];
-if (soloClassValue != CurrentClassOption && !PlayerClasses.Contains(soloClassValue))
-{
-PlayerClasses.Add(soloClassValue);
+if (PlayerClasses.Count == 0)
+PlayerClasses = new List<string> { CurrentClassOption };
+string? soloVal = values.TryGetValue("SoloClassSelect", out string? sv) && !string.IsNullOrWhiteSpace(sv) ? sv : null;
+string? farmVal = values.TryGetValue("FarmClassSelect", out string? fv) && !string.IsNullOrWhiteSpace(fv) ? fv : null;
+string? dodgeVal = values.TryGetValue("DodgeClassSelect", out string? dv) && !string.IsNullOrWhiteSpace(dv) ? dv : null;
+string? bossVal = values.TryGetValue("BossClassSelect", out string? bv) && !string.IsNullOrWhiteSpace(bv) ? bv : null;
+AddIfMissing(soloVal);
+AddIfMissing(farmVal);
+AddIfMissing(dodgeVal);
+AddIfMissing(bossVal);
 SortPlayerClasses();
-}
-SelectedSoloClass = soloClassValue;
+if (soloVal is not null)
+{
+SelectedSoloClass = MatchClass(soloVal);
+OnPropertyChanged(nameof(SelectedSoloClass));
 UseSoloEquipment = values.TryGetValue("SoloEquipCheck", out string? check) && Convert.ToBoolean(check);
 SelectedSoloUseMode = values.TryGetValue("SoloModeSelect", out string? mode) && !string.IsNullOrWhiteSpace(mode)
 ? Enum.TryParse(typeof(ClassUseMode), mode, true, out object? result) ? (ClassUseMode)result! : ClassUseMode.Base
@@ -460,19 +410,14 @@ SelectedSoloUseMode = values.TryGetValue("SoloModeSelect", out string? mode) && 
 }
 else
 {
-SelectedSoloClass = string.Empty;
+SelectedSoloClass = null;
 UseSoloEquipment = false;
 SelectedSoloUseMode = ClassUseMode.Base;
 }
-if (values.ContainsKey("FarmClassSelect"))
+if (farmVal is not null)
 {
-string farmClassValue = values["FarmClassSelect"];
-if (farmClassValue != CurrentClassOption && !PlayerClasses.Contains(farmClassValue))
-{
-PlayerClasses.Add(farmClassValue);
-SortPlayerClasses();
-}
-SelectedFarmClass = farmClassValue;
+SelectedFarmClass = MatchClass(farmVal);
+OnPropertyChanged(nameof(SelectedFarmClass));
 UseFarmEquipment = values.TryGetValue("FarmEquipCheck", out string? check) && Convert.ToBoolean(check);
 SelectedFarmUseMode = values.TryGetValue("FarmModeSelect", out string? mode) && !string.IsNullOrWhiteSpace(mode)
 ? Enum.TryParse(typeof(ClassUseMode), mode, true, out object? result) ? (ClassUseMode)result! : ClassUseMode.Base
@@ -480,19 +425,14 @@ SelectedFarmUseMode = values.TryGetValue("FarmModeSelect", out string? mode) && 
 }
 else
 {
-SelectedFarmClass = string.Empty;
+SelectedFarmClass = null;
 UseFarmEquipment = false;
 SelectedFarmUseMode = ClassUseMode.Base;
 }
-if (values.ContainsKey("DodgeClassSelect"))
+if (dodgeVal is not null)
 {
-string dodgeClassValue = values["DodgeClassSelect"];
-if (dodgeClassValue != CurrentClassOption && !PlayerClasses.Contains(dodgeClassValue))
-{
-PlayerClasses.Add(dodgeClassValue);
-SortPlayerClasses();
-}
-SelectedDodgeClass = dodgeClassValue;
+SelectedDodgeClass = MatchClass(dodgeVal);
+OnPropertyChanged(nameof(SelectedDodgeClass));
 UseDodgeEquipment = values.TryGetValue("DodgeEquipCheck", out string? check) && Convert.ToBoolean(check);
 SelectedDodgeUseMode = values.TryGetValue("DodgeModeSelect", out string? mode) && !string.IsNullOrWhiteSpace(mode)
 ? Enum.TryParse(typeof(ClassUseMode), mode, true, out object? result) ? (ClassUseMode)result! : ClassUseMode.Base
@@ -500,19 +440,14 @@ SelectedDodgeUseMode = values.TryGetValue("DodgeModeSelect", out string? mode) &
 }
 else
 {
-SelectedDodgeClass = string.Empty;
+SelectedDodgeClass = null;
 UseDodgeEquipment = false;
 SelectedDodgeUseMode = ClassUseMode.Base;
 }
-if (values.ContainsKey("BossClassSelect"))
+if (bossVal is not null)
 {
-string bossClassValue = values["BossClassSelect"];
-if (bossClassValue != CurrentClassOption && !PlayerClasses.Contains(bossClassValue))
-{
-PlayerClasses.Add(bossClassValue);
-SortPlayerClasses();
-}
-SelectedBossClass = bossClassValue;
+SelectedBossClass = MatchClass(bossVal);
+OnPropertyChanged(nameof(SelectedBossClass));
 UseBossEquipment = values.TryGetValue("BossEquipCheck", out string? check) && Convert.ToBoolean(check);
 SelectedBossUseMode = values.TryGetValue("BossModeSelect", out string? mode) && !string.IsNullOrWhiteSpace(mode)
 ? Enum.TryParse(typeof(ClassUseMode), mode, true, out object? result) ? (ClassUseMode)result! : ClassUseMode.Base
@@ -520,7 +455,7 @@ SelectedBossUseMode = values.TryGetValue("BossModeSelect", out string? mode) && 
 }
 else
 {
-SelectedBossClass = string.Empty;
+SelectedBossClass = null;
 UseBossEquipment = false;
 SelectedBossUseMode = ClassUseMode.Base;
 }

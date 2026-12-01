@@ -115,24 +115,68 @@ Services.PerformanceGuard.OnTrimMemory(level);
 }
 private bool _touchOnGame;
 private Handler? _handler;
+private readonly List<(View View, bool InTouchMode)> _suppressedFocus = new();
 public override bool DispatchTouchEvent(MotionEvent? ev)
 {
 if (ev?.ActionMasked == MotionEventActions.Down)
 _touchOnGame = Controls.GameView.Contains(ev.RawX, ev.RawY);
 if (!_touchOnGame && ev?.ActionMasked == MotionEventActions.Up)
 return DeferTouchUp(ev);
-if (!_touchOnGame || Controls.GameView.WebView?.Parent is not View host || !host.Focusable)
+if (!_touchOnGame || Controls.GameView.WebView is not View game)
 return base.DispatchTouchEvent(ev);
-bool focusableInTouchMode = host.FocusableInTouchMode;
-host.Focusable = false;
+CollectSuppressedFocusViews(game);
+if (_suppressedFocus.Count == 0)
+return base.DispatchTouchEvent(ev);
+for (int i = 0; i < _suppressedFocus.Count; i++)
+_suppressedFocus[i].View.Focusable = false;
 try
 {
 return base.DispatchTouchEvent(ev);
 }
 finally
 {
-host.Focusable = true;
-host.FocusableInTouchMode = focusableInTouchMode;
+for (int i = 0; i < _suppressedFocus.Count; i++)
+{
+(View v, bool inTouchMode) = _suppressedFocus[i];
+v.Focusable = true;
+v.FocusableInTouchMode = inTouchMode;
+}
+_suppressedFocus.Clear();
+}
+}
+private void CollectSuppressedFocusViews(View game)
+{
+_suppressedFocus.Clear();
+View? content = FindViewById<View>(global::Android.Resource.Id.Content);
+View? host = null;
+View? gameBranch = null;
+View? cur = game;
+while (cur?.Parent is View parent && !ReferenceEquals(parent, content))
+{
+if (parent.Class?.Name?.Contains("AvaloniaView", StringComparison.Ordinal) == true)
+{
+host = parent;
+gameBranch = cur;
+break;
+}
+if (host is null && parent.Focusable)
+{
+host = parent;
+gameBranch = cur;
+}
+cur = parent;
+}
+if (host is null)
+return;
+if (host.Focusable)
+_suppressedFocus.Add((host, host.FocusableInTouchMode));
+if (host is ViewGroup group)
+{
+for (int i = 0; i < group.ChildCount; i++)
+{
+if (group.GetChildAt(i) is { Focusable: true } child && !ReferenceEquals(child, gameBranch))
+_suppressedFocus.Add((child, child.FocusableInTouchMode));
+}
 }
 }
 private bool DeferTouchUp(MotionEvent ev)

@@ -6,9 +6,11 @@ using Skua.Core.Models;
 using Skua.Shared.Avalonia.ViewModels;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 namespace Skua.App.Avalonia.ViewModels.CoreBotsOptions;
 public partial class CoreBotsViewModel : BotControlViewModelBase
 {
@@ -22,19 +24,32 @@ _dialogService = dialogService;
 }
 protected override void OnActivated()
 {
-LoadInternal(showDialog: false);
+_ = LoadSafeAsync();
+}
+private async Task LoadSafeAsync()
+{
+try
+{
+await LoadInternalAsync(showDialog: false);
+}
+catch (Exception ex)
+{
+Trace.WriteLine($"[CoreBots] load failed: {ex.Message}");
+}
 }
 protected override void OnDeactivated()
 {
-if (!string.IsNullOrEmpty(_player.Username))
+if (!string.IsNullOrEmpty(_cachedUsername))
 {
-SaveInternal(showDialog: false);
+SaveToDisk(_cachedUsername, _cachedCboName, showDialog: false);
 }
 base.OnDeactivated();
 }
 private readonly IScriptPlayer _player;
 private readonly IDialogService _dialogService;
 private Dictionary<string, Dictionary<string, string>> _readValues = new();
+private string _cachedUsername = string.Empty;
+private string _cachedCboName = string.Empty;
 [ObservableProperty]
 [NotifyPropertyChangedFor(nameof(IsOptionsTabSelected))]
 private TabItemViewModel _selectedTab;
@@ -44,13 +59,13 @@ public bool IsOptionsTabSelected => SelectedTab?.Content is CBOptionsViewModel;
 private string _currentPlayer = string.Empty;
 public List<TabItemViewModel> CoreBotsTabs { get; }
 [RelayCommand]
-private void Save()
+private Task SaveAsync() => SaveInternalAsync(showDialog: true);
+private async Task SaveInternalAsync(bool showDialog)
 {
-SaveInternal(showDialog: true);
-}
-private void SaveInternal(bool showDialog)
-{
-if (string.IsNullOrEmpty(_player.Username))
+(string username, string cboName) = await Task.Run(ReadPlayerIdentityFromGame);
+_cachedUsername = username;
+_cachedCboName = cboName;
+if (string.IsNullOrEmpty(username))
 {
 if (showDialog)
 {
@@ -59,6 +74,15 @@ CurrentPlayer = string.Empty;
 }
 return;
 }
+CurrentPlayer = username;
+SaveToDisk(username, cboName, showDialog);
+}
+private void SaveToDisk(string username, string name, bool showDialog)
+{
+if (string.IsNullOrEmpty(username))
+return;
+if (string.IsNullOrEmpty(name))
+name = username.ToLowerInvariant();
 StringBuilder bob = new();
 foreach (TabItemViewModel tab in CoreBotsTabs)
 {
@@ -68,7 +92,6 @@ cbo.Save(bob);
 string optionsDir = ClientFileSources.SkuaOptionsDIR;
 if (!Directory.Exists(optionsDir))
 Directory.CreateDirectory(optionsDir);
-string name = CboName();
 string filePath = CboPath(name);
 File.WriteAllText(filePath, bob.ToString());
 if (showDialog)
@@ -78,24 +101,24 @@ _dialogService.ShowMessageBox($@"Saved to \options\CBO_Storage({name}).txt", "Sa
 _readValues[name] = ReadValues(File.ReadAllLines(filePath));
 }
 [RelayCommand]
-private void Load()
+private Task LoadAsync() => LoadInternalAsync(showDialog: true);
+private async Task LoadInternalAsync(bool showDialog)
 {
-LoadInternal(showDialog: true);
-}
-private void LoadInternal(bool showDialog)
-{
-if (string.IsNullOrEmpty(_player.Username))
+(string username, string name) = await Task.Run(ReadPlayerIdentityFromGame);
+_cachedUsername = username;
+_cachedCboName = name;
+if (string.IsNullOrEmpty(username))
 {
 if (showDialog)
 _dialogService.ShowMessageBox("Login first so that we can fetch your username to load the options file.", "Load");
 CurrentPlayer = string.Empty;
 return;
 }
-CurrentPlayer = _player.Username;
-string name = CboName();
-if (_readValues.ContainsKey(name))
+CurrentPlayer = username;
+await RefreshLoadoutFromGameAsync();
+if (_readValues.TryGetValue(name, out Dictionary<string, string>? cached))
 {
-SetValues(_readValues[name]);
+SetValues(cached);
 return;
 }
 string filePath = CboPath(name);
@@ -111,16 +134,23 @@ Dictionary<string, string> optionsDict = ReadValues(File.ReadAllLines(filePath))
 SetValues(optionsDict);
 _readValues[name] = optionsDict;
 }
-private string CboName()
+private (string Username, string CboName) ReadPlayerIdentityFromGame()
 {
+string username = string.Empty;
+try { username = _player.Username ?? string.Empty; } catch { }
+if (string.IsNullOrEmpty(username))
+return (string.Empty, string.Empty);
+string cboName = string.Empty;
 try
 {
 string? raw = Ioc.Default.GetService<IFlashUtil>()?.GetGameObject("sfc.myUserName");
 if (!string.IsNullOrEmpty(raw) && raw.Length > 2 && raw[0] == '"')
-return raw[1..^1];
+cboName = raw[1..^1];
 }
 catch { }
-return (_player.Username ?? string.Empty).ToLowerInvariant();
+if (string.IsNullOrEmpty(cboName))
+cboName = username.ToLowerInvariant();
+return (username, cboName);
 }
 private static string CboPath(string name)
 {
@@ -140,9 +170,12 @@ catch { }
 return path;
 }
 [RelayCommand]
-private void Import()
+private async Task ImportAsync()
 {
-if (string.IsNullOrEmpty(_player.Username))
+(string username, string name) = await Task.Run(ReadPlayerIdentityFromGame);
+_cachedUsername = username;
+_cachedCboName = name;
+if (string.IsNullOrEmpty(username))
 {
 _dialogService.ShowMessageBox("Login first, so the options are saved for this account.", "Import");
 return;
@@ -156,22 +189,25 @@ if (!lines.Any(l => l.StartsWith("SoloClassSelect:") || l.StartsWith("FarmClassS
 _dialogService.ShowMessageBox("That file isn't a CoreBots options file (CBO_Storage(name).txt).", "Import");
 return;
 }
-string name = CboName();
 string target = CboPath(name);
 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
 File.WriteAllLines(target, lines);
 _readValues.Remove(name);
-LoadInternal(showDialog: false);
+await LoadInternalAsync(showDialog: false);
 _dialogService.ShowMessageBox($"Imported {lines.Length} settings as CBO_Storage({name}).txt. Scripts use them from now on.", "Import");
 }
 [RelayCommand]
-private void LoadCharacter()
+private async Task LoadCharacterAsync()
 {
-if (string.IsNullOrEmpty(_player.Username))
+(string username, string name) = await Task.Run(ReadPlayerIdentityFromGame);
+_cachedUsername = username;
+_cachedCboName = name;
+if (string.IsNullOrEmpty(username))
 {
 _dialogService.ShowMessageBox("Login first so that we can read your character's classes and equipment.", "Load Character");
 return;
 }
+CurrentPlayer = username;
 StringBuilder current = new();
 foreach (TabItemViewModel tab in CoreBotsTabs)
 {
@@ -179,14 +215,27 @@ if (tab.Content is IManageCBOptions cbo)
 cbo.Save(current);
 }
 Dictionary<string, string> selections = ReadValues(current.ToString().Split(Environment.NewLine));
+await RefreshLoadoutFromGameAsync();
+SetValues(selections);
+}
+private async Task RefreshLoadoutFromGameAsync()
+{
 foreach (TabItemViewModel tab in CoreBotsTabs)
 {
-if (tab.Content is CBOClassSelectViewModel classSelect)
-classSelect.ReloadClassesCommand.Execute(null);
-else if (tab.Content is CBOClassEquipmentViewModel equipment)
-equipment.RefreshInventoryCommand.Execute(null);
+if (tab.Content is CBOLoadoutViewModel loadout)
+{
+await loadout.ClassSelectViewModel.EnsureClassesLoadedAsync();
+await loadout.ClassEquipmentViewModel.EnsureInventoryLoadedAsync();
 }
-SetValues(selections);
+else if (tab.Content is CBOClassSelectViewModel classSelect)
+{
+await classSelect.EnsureClassesLoadedAsync();
+}
+else if (tab.Content is CBOClassEquipmentViewModel equipment)
+{
+await equipment.EnsureInventoryLoadedAsync();
+}
+}
 }
 private Dictionary<string, string> ReadValues(IEnumerable<string> lines)
 {
