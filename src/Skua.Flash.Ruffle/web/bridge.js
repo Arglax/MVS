@@ -176,11 +176,17 @@
         if (key === "mvsSwipe") window.__mvsSwipeScroll = on;
         if (key === "mvsImproveFps") {
             window.__mvsFreezeOrphans = on;
-            if (!on && gov.level !== 0) setLevel(0, "Improve FPS off");
-            applySmooth();
+            setTimeout(() => {
+                try {
+                    if (!on && gov.level !== 0) setLevel(0, "Improve FPS off");
+                    applySmooth();
+                } catch (e) { log("option: " + e); }
+            }, 0);
         }
         if ((key === "mvsLongDash" || key === "mvsBigUi") && was !== undefined && was !== on) log(key + " " + (on ? "on" : "off") + ": takes effect the next time the game starts");
-        try { window.dispatchEvent(new CustomEvent("mvsoption", { detail: { key, on } })); } catch (e) { }
+        setTimeout(() => {
+            try { window.dispatchEvent(new CustomEvent("mvsoption", { detail: { key, on } })); } catch (e) { }
+        }, 0);
     }
     const aaLadder = ["8X8", "HIGH", "MEDIUM", "LOW"];
     const govLevels = [
@@ -530,20 +536,28 @@
     }
     window.__skuaKeyboard = {
         openVirtualKeyboard(p) {
-            if (loginLocked) return;
-            keyboardWanted = true;
-            if (!p.__skuaKeyboard) {
-                p.__skuaKeyboard = true;
-                p.container.addEventListener("mousedown", e => {
-                    if (keyboardWanted && p.isVirtualKeyboardFocused()) e.preventDefault();
-                });
-                p.container.addEventListener("focus", () => focusKeyboard(p));
-            }
-            focusKeyboard(p);
+            try {
+                if (loginLocked) return;
+                keyboardWanted = true;
+                if (!p.__skuaKeyboard) {
+                    p.__skuaKeyboard = true;
+                    p.container.addEventListener("mousedown", e => {
+                        if (keyboardWanted && p.isVirtualKeyboardFocused()) e.preventDefault();
+                    });
+                    p.container.addEventListener("focus", () => focusKeyboard(p));
+                }
+                focusKeyboard(p);
+            } catch (e) { log("keyboard: " + e); }
         },
         closeVirtualKeyboard(p) {
-            keyboardWanted = false;
-            if (p.isVirtualKeyboardFocused()) p.container.focus({ preventScroll: true });
+            try {
+                keyboardWanted = false;
+                setTimeout(() => {
+                    try {
+                        if (!keyboardWanted && p.isVirtualKeyboardFocused()) p.container.focus({ preventScroll: true });
+                    } catch (e) { log("keyboard: " + e); }
+                }, 0);
+            } catch (e) { log("keyboard: " + e); }
         }
     };
     let streamer = null;
@@ -764,21 +778,29 @@
         window.__mvsStrongDicts = !kept("dicts");
         window.__mvsStrongHandlers = !kept("handlers");
         log("engine memory features kept on: " + (["libs", "dicts", "handlers"].filter(kept).join(", ") || "none (stock Ruffle)"));
-        window.addEventListener("error", e => {
-            log("page error: " + e.message);
-            if (/RuntimeError|panicked/.test(String(e.message))) {
+        function handleEnginePanic(message, stack) {
+            if (/RuntimeError|panicked/.test(String(message))) {
                 let last = 0;
                 try { last = Number(sessionStorage.getItem("mvsCrashReload")) || 0; } catch (err) { }
                 if (Date.now() - last > 180000) {
                     try { sessionStorage.setItem("mvsCrashReload", String(Date.now())); } catch (err) { }
                     log("game engine crashed (last memory report: " + (window.__mvsMem || "none") + "); reloading the game");
-                    send({ t: "ext", n: "mvsEngineCrash", a: [window.__mvsPerfNow() + "\n" + String(e.message).replace(/\s+/g, " ").slice(0, 400) + "\n" + String(e.error && e.error.stack || "").slice(0, 6000)] });
+                    send({ t: "ext", n: "mvsEngineCrash", a: [window.__mvsPerfNow() + "\n" + String(message).replace(/\s+/g, " ").slice(0, 400) + "\n" + String(stack || "").slice(0, 6000)] });
                     setTimeout(() => location.reload(), 1500);
                 }
             }
+        }
+        window.addEventListener("error", e => {
+            log("page error: " + e.message);
+            handleEnginePanic(e.message, e.error && e.error.stack);
         });
         setInterval(() => { if (window.__mvsMem) log("memory: " + window.__mvsMem); }, 60000);
-        window.addEventListener("unhandledrejection", e => log("unhandled rejection: " + (e.reason && e.reason.message || e.reason)));
+        window.addEventListener("unhandledrejection", e => {
+            const reason = e.reason;
+            const msg = reason && reason.message || reason;
+            log("unhandled rejection: " + msg);
+            handleEnginePanic(msg, reason && reason.stack);
+        });
         document.addEventListener("visibilitychange", () => setMuted("page", document.hidden));
         screenRatioCap = cfg.maxPixelRatio > 0 ? cfg.maxPixelRatio : 0;
         if (cfg.maxPixelRatio > 0 && window.devicePixelRatio > cfg.maxPixelRatio) {

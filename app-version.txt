@@ -1,7 +1,7 @@
 # MVS version file, read by the app to offer updates and show notices.
-version: 1.0.8
+version: 1.0.9
 release_url: https://github.com/Arglax/MVS/releases/latest
-apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v1-0-8.apk
-notice_id: 2026-12-05-1.0.8
-notice_title: MVS 1.0.8
-notice_text: New: Auto-Turn In. Fixed: Jump cells and saved spots.
+apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v1-0-9.apk
+notice_id: 2026-12-06-1.0.9
+notice_title: MVS 1.0.9
+notice_text: Fixed: game engine crash on tablets and older Android WebViews.
