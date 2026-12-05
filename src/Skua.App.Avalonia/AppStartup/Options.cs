@@ -56,8 +56,8 @@ internal static GameOptionsViewModel CreateGameOptions(IServiceProvider s)
 IScriptOption scriptOpt = s.GetService<IScriptOption>()!;
 List<DisplayOptionItemViewModelBase> options = new()
 {
-new CommandOptionItemViewModel<bool>("Upgrade Name Colour", "Display your character name in upgrade/member blue colour", "1", CreateBoolCommand(b => Ioc.Default.GetRequiredService<IFlashUtil>().SetGameObject("world.myAvatar.pMC.pname.ti.textColor", b ? 0x8CD5FF : 0xFFFFFF))),
-new CommandOptionItemViewModel<bool>("Staff Name Colour", "Display your character name in staff/moderator gold colour", "1", CreateBoolCommand(b => Ioc.Default.GetRequiredService<IFlashUtil>().SetGameObject("world.myAvatar.pMC.pname.ti.textColor", b ? 0xFECB38 : 0xFFFFFF))),
+new CommandOptionItemViewModel<bool>("Upgrade Name Color", "Display your character name in upgrade/member blue colour", "1", CreateBoolCommand(b => Ioc.Default.GetRequiredService<IFlashUtil>().SetGameObject("world.myAvatar.pMC.pname.ti.textColor", b ? 0x8CD5FF : 0xFFFFFF))),
+new CommandOptionItemViewModel<bool>("Staff Name Color", "Display your character name in staff/moderator gold colour", "1", CreateBoolCommand(b => Ioc.Default.GetRequiredService<IFlashUtil>().SetGameObject("world.myAvatar.pMC.pname.ti.textColor", b ? 0xFECB38 : 0xFFFFFF))),
 new CommandOptionItemViewModel<IRelayCommand>("Reload Map", "Reloads the current map room to refresh monsters and clear stuck states", "4", new RelayCommand(Ioc.Default.GetRequiredService<IScriptMap>().Reload)) { ActionText = "Reload" }
 };
 foreach (PropertyInfo pi in scriptOpt.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))

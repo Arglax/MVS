@@ -118,7 +118,8 @@ public void Start()
 if (_taskBoosts is not null)
 return;
 _ctsBoosts = new();
-_taskBoosts = HandleBoosts(_timerBoosts, _ctsBoosts.Token);
+CancellationToken token = _ctsBoosts.Token;
+_taskBoosts = Task.Run(() => HandleBoosts(_timerBoosts, token));
 OnPropertyChanged(nameof(Enabled));
 }
 public void Stop()

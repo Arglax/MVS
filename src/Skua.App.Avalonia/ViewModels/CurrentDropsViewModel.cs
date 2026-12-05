@@ -59,14 +59,19 @@ return drops;
 [RelayCommand]
 private void Pickup()
 {
-if (SelectedDrop is null || !_player.Playing)
+if (SelectedDrop is null)
 return;
-_drops.Pickup(SelectedDrop.ID);
+int id = SelectedDrop.ID;
+Task.Run(() =>
+{
+if (_player.Playing)
+_drops.Pickup(id);
+});
 }
 [RelayCommand]
 private void PickupSelected(IList<object>? items)
 {
-if (items is null || items.Count == 0 || !_player.Playing)
+if (items is null || items.Count == 0)
 return;
 int[] dropIds = new int[items.Count];
 for (int i = 0; i < items.Count; i++)
@@ -74,12 +79,16 @@ for (int i = 0; i < items.Count; i++)
 if (items[i] is ItemBase ib)
 dropIds[i] = ib.ID;
 }
-Task.Run(() => _drops.Pickup(dropIds));
+Task.Run(() =>
+{
+if (_player.Playing)
+_drops.Pickup(dropIds);
+});
 }
 [RelayCommand]
 private void PickupAll()
 {
-_drops.PickupAll(true);
+Task.Run(() => _drops.PickupAll(true));
 }
 [RelayCommand]
 private void PickupAC()

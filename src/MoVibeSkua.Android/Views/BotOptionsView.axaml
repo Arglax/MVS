@@ -37,6 +37,12 @@
             <v:InfoHost>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="10,8,10,12">
+                        <Expander Classes="bo-section" IsExpanded="False">
+                            <Expander.Header>
+                                <TextBlock Classes="bo-fold" Text="GAME OPTIONS" />
+                            </Expander.Header>
+                            <ContentControl Content="{Binding GameOptions}" />
+                        </Expander>
                         <Expander Classes="bo-section" IsExpanded="True">
                             <Expander.Header>
                                 <TextBlock Classes="bo-fold" Text="BEST ENHANCEMENTS" />
@@ -103,15 +109,9 @@
                         </Border>
                         <Border Classes="page-note">
                             <v:InfoText Lead="Note: "
-                                        Markup="Unticked pieces are never touched. A [locked|locked] best enhancement is named, not used. [best|Where &quot;best&quot; comes from]" />
+                                        Markup="Unticked items are left alone. If the best enhancement is still [locked|locked], MVS uses your best unlocked one. [best|Where &quot;best&quot; comes from]" />
                         </Border>
                             </StackPanel>
-                        </Expander>
-                        <Expander Classes="bo-section" IsExpanded="False">
-                            <Expander.Header>
-                                <TextBlock Classes="bo-fold" Text="GAME OPTIONS" />
-                            </Expander.Header>
-                            <ContentControl Content="{Binding GameOptions}" />
                         </Expander>
                     </StackPanel>
                 </ScrollViewer>

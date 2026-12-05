@@ -100,6 +100,7 @@ _isBotMode = _prefs?.GetBoolean("botMode", false) ?? false;
 _sidebarOn = _prefs?.GetBoolean("sidebar", true) ?? true;
 HookScriptStreamerMode();
 HookDrops();
+Bot.AutoTurnIn.Hook(bot);
 ScriptLoader = scriptLoader;
 ScriptLoader.PropertyChanged += OnScriptLoaderChanged;
 Pages.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasPreviousPage));

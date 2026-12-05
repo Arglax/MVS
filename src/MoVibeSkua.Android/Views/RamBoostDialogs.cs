@@ -46,7 +46,7 @@ buttons.Add(all);
 else
 {
 Border hint = new() { Padding = new Thickness(10, 8), CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.Parse("#33E0A060")) };
-hint.Child = Text("Android does not tell apps which other apps are running or how much RAM they use. Install Shizuku for real RAM per app and Force stop from MVS.", false);
+hint.Child = Text("Android hides which apps are using memory. Install Shizuku to see this and close apps from here.", false);
 head.Children.Add(hint);
 Button apps = new() { Content = "Open Android's app list", Classes = { "skua-button" } };
 apps.Click += (_, _) => Safe(RamBoost.OpenAppList);
@@ -91,8 +91,8 @@ onAnswer(keep);
 Platform.Modal.Show(close => Build(_ => { close(string.Empty); Answer(false); }, () =>
 {
 StackPanel head = new() { Spacing = 8 };
-head.Children.Add(Text("Each time you come back to MVS (at most every 5 minutes), other apps running in the background are closed: music, chats, other games.", false));
-head.Children.Add(Text("Anything unsaved in those apps, like game progress or a half-written message, may be lost. Android still keeps apps on screen, system apps and your keyboard running.", true));
+head.Children.Add(Text("Each time you return to MVS, other background apps (music, chats, games) are closed.", false));
+head.Children.Add(Text("Unsaved work in them may be lost.", true));
 Button keep = new() { Content = "Turn on", MinWidth = 80, Classes = { "skua-button", "skua-primary" } };
 keep.Click += (_, _) => { close(string.Empty); Answer(true); };
 return (head, new StackPanel(), new List<Button> { keep });

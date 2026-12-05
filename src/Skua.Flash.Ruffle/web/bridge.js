@@ -718,6 +718,12 @@
             case "targetFps":
                 try { setTargetFps(msg.fps); } catch (e) { log("targetFps: " + e); }
                 break;
+            case "turnInAsk":
+                try { window.MvsOverlays.turnInAsk(msg); } catch (e) { log("turnInAsk: " + e); }
+                break;
+            case "turnInToast":
+                try { window.MvsOverlays.turnInToast(msg.text); } catch (e) { log("turnInToast: " + e); }
+                break;
             case "scriptStatus":
                 try { window.MvsOverlays.scriptStatus(msg); } catch (e) { log("scriptStatus: " + e); }
                 break;

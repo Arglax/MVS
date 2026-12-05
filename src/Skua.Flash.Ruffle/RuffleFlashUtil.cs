@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CommunityToolkit.Mvvm.Messaging;
 using Skua.Core.Flash;
 using Skua.Core.Interfaces;
@@ -153,6 +154,7 @@ return FlashValues.ConvertResult(FlashValues.ResultToString(AskDefinition(argsJs
 if (IsReadOnly(function, args))
 {
 string key = function + "|" + argsJson;
+bool keep = ControlChannel.IsUiThread?.Invoke() != true;
 if (PresenceReads.Contains(key))
 {
 if (_presence.TryGetValue(key, out var seen) && now - seen.At <= PresenceMs)
@@ -161,6 +163,7 @@ Interlocked.Increment(ref _statHits);
 return FlashValues.ConvertResult(FlashValues.ResultToString(seen.Raw), type);
 }
 string? fresh = TimedCall(function, argsJson);
+if (keep)
 _presence[key] = (fresh, Environment.TickCount64);
 ReportStats();
 return FlashValues.ConvertResult(FlashValues.ResultToString(fresh), type);
@@ -187,6 +190,7 @@ raw = hit.Raw;
 else
 {
 raw = TimedCall(function, argsJson);
+if (keep)
 _readCache[key] = (raw, Environment.TickCount64, ReadCacheMs);
 if (_readCache.Count > 512)
 _readCache.Clear();
@@ -199,7 +203,10 @@ _readCache.Clear();
 raw = TimedCall(function, argsJson);
 }
 ReportStats();
-return FlashValues.ConvertResult(FlashValues.ResultToString(raw), type);
+string? text = FlashValues.ResultToString(raw);
+if (function == "getGameObject" && args.Length == 1 && args[0] is string list && ItemLists.Contains(list))
+text = WithCounts(list, raw, text);
+return FlashValues.ConvertResult(text, type);
 }
 catch (Exception e)
 {
@@ -210,6 +217,54 @@ TraceError(function, e);
 }
 return default;
 }
+}
+private static readonly HashSet<string> ItemLists = new()
+{
+"world.myAvatar.items", "world.myAvatar.tempitems", "world.myAvatar.houseitems", "world.bankinfo.items",
+};
+private readonly ConcurrentDictionary<string, (string? Raw, string? Text)> _withCounts = new();
+private string? WithCounts(string list, string? raw, string? text)
+{
+if (string.IsNullOrEmpty(text) || text[0] != '[' || ControlChannel.IsUiThread?.Invoke() == true)
+return text;
+if (_withCounts.TryGetValue(list, out var done) && ReferenceEquals(done.Raw, raw))
+return done.Text;
+string? result = text;
+try
+{
+if (Occurrences(text, "\"ItemID\":") != Occurrences(text, "\"iQty\":"))
+{
+System.Text.Json.Nodes.JsonArray? items = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonArray;
+bool changed = false;
+int asked = 0;
+for (int i = 0; items is not null && i < items.Count && asked < 8; i++)
+{
+if (items[i] is not System.Text.Json.Nodes.JsonObject item || !item.ContainsKey("ItemID") || item.ContainsKey("iQty"))
+continue;
+asked++;
+string? one = FlashValues.ResultToString(TimedCall("getGameObject", FlashValues.SerializeArgs(new object[] { $"{list}.{i}.iQty" })));
+if (!int.TryParse(one, out int count))
+continue;
+item["iQty"] = count;
+changed = true;
+}
+if (changed)
+result = items!.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+}
+}
+catch
+{
+result = text;
+}
+_withCounts[list] = (raw, result);
+return result;
+}
+private static int Occurrences(string text, string part)
+{
+int n = 0;
+for (int at = text.IndexOf(part, StringComparison.Ordinal); at >= 0; at = text.IndexOf(part, at + part.Length, StringComparison.Ordinal))
+n++;
+return n;
 }
 private static object[] HideLogin(string function, object[] args)
 {

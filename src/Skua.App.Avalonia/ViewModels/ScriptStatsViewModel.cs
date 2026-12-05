@@ -79,6 +79,16 @@ OnPropertyChanged(nameof(KillsRateLabel));
 OnPropertyChanged(nameof(DeathsRateLabel));
 }
 }
+private string? CharacterName()
+{
+string? name = null;
+try { name = _player.LoggedIn ? _player.Username : null; } catch { }
+if (string.IsNullOrWhiteSpace(name) || name == "loginInfo.strUsername")
+{
+try { name = CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default.GetService<Skua.Core.Interfaces.IScriptServers>()?.CachedUsername; } catch { }
+}
+return string.IsNullOrWhiteSpace(name) ? null : name;
+}
 private void ResetStats() => ScriptStats.Reset();
 private void SaveRateSnapshot()
 {
@@ -94,7 +104,7 @@ ConvertHourlyRate(ScriptStats.ItemsPerHour, RateUnit),
 ConvertHourlyRate(ScriptStats.ClassPointsPerHour, RateUnit),
 ScriptStats.CurrentClassRank)
 {
-Character = _player.LoggedIn ? _player.Username : null
+Character = CharacterName()
 };
 bool saved = _settings.TryUpdate(HistoryKey, new List<StatsRateSnapshot>(), history =>
 {

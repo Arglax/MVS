@@ -91,14 +91,14 @@ private static void OnReloginSkipped(ReloginSkippedMessage m)
 if (!m.ScriptWasRunning)
 return;
 Post(ConnectionId, $"📶 {RunInfo.ScriptName ?? "Script"} stopped: connection lost",
-"Auto re-login is off, so MVS did not log back in. Turn on \"Log back in after a disconnect\" on the Accounts page to keep scripts running through disconnects.");
+"You were disconnected. Turn on \"Log back in after a disconnect\" on the Accounts page.");
 }
 private static void OnReloginPaused(ReloginPausedMessage m)
 {
 if (!m.ScriptWasRunning)
 return;
 Post(ConnectionId, $"📶 {RunInfo.ScriptName ?? "Script"} paused: can't reach AQW",
-$"Re-login failed {m.Rounds} round{(m.Rounds == 1 ? "" : "s")}. Trying again in {m.Minutes} min; the script restarts when it's back in.");
+$"Can't reach AQW. Retrying in {m.Minutes} min.");
 }
 public static void ShowWhenOnScreen(Action show)
 {

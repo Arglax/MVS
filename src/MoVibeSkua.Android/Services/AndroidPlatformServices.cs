@@ -95,7 +95,7 @@ ComponentName[] excluded = editors.Where(c => browsers.Contains(c.PackageName)).
 System.Diagnostics.Trace.WriteLine($"[Editor] {editors.Count} apps can open text, {excluded.Length} of them browsers");
 if (editors.Count > 0 && editors.Count == excluded.Length)
 {
-Toast("No text editor on this phone. Install one (a code or text editor from the Play Store) to edit scripts.");
+Toast("Install a text editor app to edit scripts.");
 return;
 }
 Intent chooser = Intent.CreateChooser(intent, "Edit " + System.IO.Path.GetFileName(path) + " with")!;

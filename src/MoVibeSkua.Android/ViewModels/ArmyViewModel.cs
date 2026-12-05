@@ -237,8 +237,8 @@ int extra = Team.Count(t => t.IsChecked && t.Slot is null);
 int room = RoomForClients();
 RoomText = extra == 0
 ? string.Empty
-: $"Room for {room} more client{(room == 1 ? "" : "s")} ({AvailMb() / 1024d:0.0} GB free, ~{PerClientMb() / 1024d:0.0} GB each)."
-+ (extra > room ? $" {extra} picked: Start asks before opening fewer." : string.Empty);
+: $"Room for {room} more client{(room == 1 ? "" : "s")}."
++ (extra > room ? $" You picked {extra}, so Start will ask first." : string.Empty);
 }
 private static Dictionary<int, Army.ClientStatus> LiveStatuses()
 {
@@ -328,7 +328,7 @@ int room = RoomForClients();
 if (toOpen.Count > room)
 {
 string ask = room == 0
-? $"There is no room for another client (phone memory is short). Run on the {picked.Count - toOpen.Count} account(s) already in game?"
+? $"Your phone can't open more clients. Run on the {picked.Count - toOpen.Count} already open?"
 : $"Room for {room} more client{(room == 1 ? "" : "s")}, {toOpen.Count} picked. Continue with {room}?";
 if (_dialogs.ShowMessageBox(ask, "Run on all clients", true) != true)
 return;
@@ -409,7 +409,7 @@ RunTitle = $"Starting {_runScriptName} on {slots.Count} client{(slots.Count == 1
 int first = slots.Contains(Army.Slot) ? Army.Slot : slots[0];
 List<int> rest = slots.Where(s => s != first).ToList();
 RunDetail = rest.Count > 0
-? $"Compiling on {Army.Label(first)} first; the others load its result. Butler following turned off."
+? $"Preparing the script on {Army.Label(first)} first. Butler following is off meanwhile."
 : "Butler following turned off.";
 await StartWave(new List<int> { first }, TimeSpan.FromSeconds(240), token);
 if (rest.Count == 0)
@@ -628,7 +628,7 @@ client.Update(Army.ReadStatus(client.Slot), masked, _runIds, _localFailures.GetV
 RefreshRunAllSummary();
 CanAdd = slots.Count < Army.MaxClients;
 Warning = slots.Count >= Army.ComfortableClients
-? $"{slots.Count} clients: each one is a full copy of AQW. Past {Army.ComfortableClients} the phone may run short of memory or get hot, and Android may close clients to cope."
+? $"{slots.Count} clients is a lot for one phone. Beyond {Army.ComfortableClients} it may get hot or close some clients."
 : string.Empty;
 if (Context.GetSystemService(Context.ActivityService) is ActivityManager am)
 {

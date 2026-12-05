@@ -32,9 +32,9 @@ string shortText = first.Success ? $"line {first.Groups[1].Value}: {first.Groups
 if (message.StartsWith(Skua.Core.Scripts.ScriptManager.MissingIncludesPrefix, StringComparison.Ordinal))
 return new(Who.Setup, "Some of the script's files are not downloaded.", FirstLine(message));
 if (WindowsOnly.IsMatch(message))
-return new(Who.Mvs, "The script uses a Windows-only feature that MVS on Android does not have yet.", shortText);
+return new(Who.Mvs, "This script needs a feature MVS on phones can't do yet.", shortText);
 if (MissingBotApi.IsMatch(message))
-return new(Who.Mvs, "The script expects a part of the bot that MVS does not have yet.", shortText);
+return new(Who.Mvs, "This script needs a feature MVS on phones can't do yet.", shortText);
 return new(Who.Script, "The script has a mistake in its code.", shortText);
 }
 string shortRuntime = $"{ex.GetType().Name}: {FirstLine(ex.Message)}";
@@ -44,7 +44,7 @@ or MissingMemberException or BadImageFormatException
 || type.StartsWith("Java.", StringComparison.Ordinal) || type.StartsWith("Android.", StringComparison.Ordinal)
 || WindowsOnly.IsMatch(ex.Message ?? string.Empty))
 {
-return new(Who.Mvs, "The script uses something MVS on Android cannot do yet.", shortRuntime);
+return new(Who.Mvs, "This script needs a feature MVS on phones can't do yet.", shortRuntime);
 }
 Assembly?[] frames = new StackTrace(ex, false).GetFrames()
 .Select(fr => fr.GetMethod()?.DeclaringType?.Assembly)

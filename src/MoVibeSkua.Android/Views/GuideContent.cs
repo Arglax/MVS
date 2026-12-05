@@ -39,9 +39,9 @@ private static readonly Dictionary<string, (string Title, string Text)> PageTips
 {
 ["ram"] = ("RAM", "Phones report a little less memory than the box says, so MVS rounds up to the nearest size sold, such as 4, 6 or 8 GB."),
 ["chip"] = ("Processor", "MVS needs a 64-bit ARM processor, which almost every phone from the last several years has. The number of cores and the top speed in GHz are shown for your information."),
-["webview"] = ("Android System WebView", "The part of Android that draws the game in MVS. Its age is estimated from its version number. To update it, open the Play Store and search for Android System WebView."),
-["pct"] = ("Percent of recommended", "This phone's number divided by the recommended number. 100% means exactly the recommended; more is spare room. It compares with MVS's requirements, not with other phones."),
-["steady"] = ("Steady frame rate", "The game draws its pictures at an even pace, so movement does not stutter. MVS holds the pace at the Target FPS you pick."),
+["webview"] = ("Android System WebView", "The Android part that shows the game. Update it in the Play Store if the game looks wrong."),
+["pct"] = ("Percent of recommended", "How close this phone is to what MVS recommends. 100% is exactly right; more is spare room."),
+["steady"] = ("Steady frame rate", "Smooth movement without stutter, at the Target FPS you pick."),
 ["locked"] = ("Locked enhancement", "When the best enhancement for a piece is still locked for you, MVS names it and uses the best one you have unlocked. A Forge enhancement the piece already has is kept."),
 ["best"] = ("Where \"best\" comes from", "From the script team's SmartEnhance list, the same list their scripts use. For Ultra bosses, from the r/AQW Simplified Bosses Guide."),
 ["team"] = ("Script team", "The people who write the scripts: the Skua, VibeSkua and Tato team (AUQW). They are not part of MVS, so script problems go to their Discord.")

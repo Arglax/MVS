@@ -50,7 +50,7 @@ private async void CosmeticsWindow_Loaded(object? sender, RoutedEventArgs e)
 {
 Loaded -= CosmeticsWindow_Loaded;
 if (_service == null) return;
-_service.CaptureOriginalStateIfEmpty();
+await Task.Run(() => _service.CaptureOriginalStateIfEmpty());
 RefreshSetsList();
 RefreshCcTabFromAvatar();
 if (_service.IsCatalogLoaded)
@@ -87,7 +87,7 @@ private async void BtnCopyTarget_Click(object? sender, RoutedEventArgs e)
 {
 BtnCopyTarget.IsEnabled = false;
 QuickActionBarStatus.Text = "Reading target avatar...";
-var (success, message) = await _service.CopyTargetLookAsync();
+var (success, message) = await Task.Run(() => _service.CopyTargetLookAsync());
 Dispatcher.UIThread.Post(() =>
 {
 BtnCopyTarget.IsEnabled = true;
@@ -96,9 +96,9 @@ if (success)
 RefreshCcTabFromAvatar();
 });
 }
-private void RoomPlayersCombo_DropDownOpened(object? sender, EventArgs e)
+private async void RoomPlayersCombo_DropDownOpened(object? sender, EventArgs e)
 {
-var players = _service.GetRoomPlayerNames();
+var players = await Task.Run(() => _service.GetRoomPlayerNames());
 RoomPlayersCombo.ItemsSource = players;
 if (players.Count > 0 && RoomPlayersCombo.SelectedItem == null)
 RoomPlayersCombo.SelectedIndex = 0;
@@ -112,7 +112,7 @@ QuickActionBarStatus.Text = "Please select a room player first.";
 return;
 }
 QuickActionBarStatus.Text = $"Copying look from {name}...";
-var (success, message) = await _service.CopyPlayerLookByNameAsync(name);
+var (success, message) = await Task.Run(() => _service.CopyPlayerLookByNameAsync(name));
 QuickActionBarStatus.Text = message;
 if (success)
 RefreshCcTabFromAvatar();
@@ -120,13 +120,13 @@ RefreshCcTabFromAvatar();
 private async void BtnResetRealGear_Click(object? sender, RoutedEventArgs e)
 {
 QuickActionBarStatus.Text = "Reverting to real inventory gear & colors...";
-await _service.RevertToRealGearAsync();
+await Task.Run(() => _service.RevertToRealGearAsync());
 RefreshCcTabFromAvatar();
 QuickActionBarStatus.Text = "Reverted to actual equipped gear & colors!";
 }
-private void RefreshCcTabFromAvatar()
+private async void RefreshCcTabFromAvatar()
 {
-var (b, t, a, eye, skin, hair) = _service.GetCurrentColors();
+var (b, t, a, eye, skin, hair) = await Task.Run(() => _service.GetCurrentColors());
 if (b != 0 || t != 0 || a != 0 || eye != 0 || skin != 0 || hair != 0)
 {
 CcBaseHex.Text = $"#{b:X6}";
@@ -408,9 +408,9 @@ _bot.Log($"[Cosmetics] Failed to open browser: {ex.Message}");
 }
 }
 }
-private void GenderMale_Click(object? sender, RoutedEventArgs e) => _service.SwapGender('M');
-private void GenderFemale_Click(object? sender, RoutedEventArgs e) => _service.SwapGender('F');
-private void GenderSwap_Click(object? sender, RoutedEventArgs e) => _service.SwapGender();
+private void GenderMale_Click(object? sender, RoutedEventArgs e) => Task.Run(() => _service.SwapGender('M'));
+private void GenderFemale_Click(object? sender, RoutedEventArgs e) => Task.Run(() => _service.SwapGender('F'));
+private void GenderSwap_Click(object? sender, RoutedEventArgs e) => Task.Run(() => _service.SwapGender());
 #endregion
 #region Outfits / Saved Sets & Inspector
 private void OnServiceSetsUpdated()
@@ -468,10 +468,10 @@ if (itemToEquip != null)
 _service.Equip(itemToEquip);
 }
 }
-private void CaptureLook_Click(object? sender, RoutedEventArgs e)
+private async void CaptureLook_Click(object? sender, RoutedEventArgs e)
 {
 string defaultName = $"Outfit #{_service.SavedSets.Count + 1}";
-var set = _service.CaptureCurrentLook(defaultName);
+var set = await Task.Run(() => _service.CaptureCurrentLook(defaultName));
 _service.AddSavedSet(set);
 }
 private async void EquipSelectedSet_Click(object? sender, RoutedEventArgs e)
@@ -562,9 +562,9 @@ int? hair = ParseHexToInt(CcHairHex.Text);
 _service.SetColors(b, t, a, eye, skin, hair, reloadGear: true);
 CcStatusText.Text = "Applied palette colors to character!";
 }
-private void ReadCurrentColors_Click(object? sender, RoutedEventArgs e)
+private async void ReadCurrentColors_Click(object? sender, RoutedEventArgs e)
 {
-var (b, t, a, eye, skin, hair) = _service.GetCurrentColors();
+var (b, t, a, eye, skin, hair) = await Task.Run(() => _service.GetCurrentColors());
 CcBaseHex.Text = $"#{b:X6}";
 CcTrimHex.Text = $"#{t:X6}";
 CcAccHex.Text = $"#{a:X6}";

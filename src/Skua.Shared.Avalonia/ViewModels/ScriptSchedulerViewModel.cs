@@ -319,10 +319,10 @@ private async void RunNextScript()
 if (!IsRunningQueue || _queueCts?.IsCancellationRequested == true) return;
 IScriptPlayer? player = CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default.GetService<IScriptPlayer>();
 string botName = GetBotUsername(player);
-if (player != null && !player.LoggedIn)
+if (player != null && !await Task.Run(() => player.LoggedIn))
 {
 _ = _discord.SendEmbedAsync("Scheduler Paused", "**Scheduler** is waiting for account to reconnect before running next script...", 0xFFD700);
-while (!player.LoggedIn && IsRunningQueue && _queueCts?.IsCancellationRequested != true)
+while (!await Task.Run(() => player.LoggedIn) && IsRunningQueue && _queueCts?.IsCancellationRequested != true)
 {
 await Task.Delay(1500);
 }
@@ -426,7 +426,7 @@ await Task.Delay(1500);
 RunNextScript();
 }
 }
-private void OnScriptStopped()
+private async void OnScriptStopped()
 {
 _manager.OverrideStorage = null;
 if (!IsRunningQueue || _queueCts?.IsCancellationRequested == true) return;
@@ -435,7 +435,11 @@ if (CurrentIndex < ScriptQueue.Count)
 _scriptStopwatch.Stop();
 IScriptPlayer? player = CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default.GetService<IScriptPlayer>();
 string botName = GetBotUsername(player);
-if (player != null && !player.LoggedIn)
+bool loggedIn = true;
+try { loggedIn = player == null || await Task.Run(() => player.LoggedIn); } catch { }
+if (!IsRunningQueue || CurrentIndex >= ScriptQueue.Count)
+return;
+if (!loggedIn)
 {
 ScriptQueue[CurrentIndex].Status = "Disconnected";
 }

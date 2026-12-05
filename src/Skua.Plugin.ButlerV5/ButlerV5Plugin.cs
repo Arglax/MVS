@@ -170,7 +170,19 @@ private SyncWatcher? _syncWatcher;
 private readonly AutoResetEvent _orderSignal = new(false);
 private const int OrderFallbackMs = 3000;
 public event Action? SyncFilesChanged;
-public string? OwnUsername => _bot?.Player?.LoggedIn == true ? _bot.Player.Username : null;
+private string? _ownUsername;
+public string? OwnUsername
+{
+get
+{
+string? name = null;
+try { name = _bot?.Player?.LoggedIn == true ? _bot.Player.Username : null; } catch { }
+if (!string.IsNullOrWhiteSpace(name) && name != "loginInfo.strUsername")
+return _ownUsername = name;
+try { name = _bot?.Servers?.CachedUsername; } catch { }
+return string.IsNullOrWhiteSpace(name) ? _ownUsername : (_ownUsername = name);
+}
+}
 public string MyServerName => _broadcaster?.CurrentServer ?? "";
 public bool PluginEnabled => GetOption("enabled", true);
 public IReadOnlyList<string> CurrentFollowers => _broadcaster?.Followers ?? new List<string>();

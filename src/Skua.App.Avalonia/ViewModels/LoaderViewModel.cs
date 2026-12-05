@@ -89,7 +89,10 @@ private void LoadQuests(IList<object>? items)
 if (items is null || items.Count == 0)
 {
 if (SelectedQuest != null)
-_quests.Load(SelectedQuest.ID);
+{
+int one = SelectedQuest.ID;
+_ = System.Threading.Tasks.Task.Run(() => _quests.Load(one));
+}
 return;
 }
 int[] questIds = new int[items.Count];
@@ -98,7 +101,7 @@ for (int i = 0; i < items.Count; i++)
 if (items[i] is QuestData qd)
 questIds[i] = qd.ID;
 }
-_quests.Load(questIds);
+_ = System.Threading.Tasks.Task.Run(() => _quests.Load(questIds));
 }
 [RelayCommand]
 private void CopyQuestsNames(IList<object>? items)

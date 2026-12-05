@@ -342,11 +342,11 @@ if (!int.TryParse(dialog.DialogTextInput, out int quantity))
 return;
 quantity = Math.Clamp(quantity, 1, item.MaxStack);
 int totalCost = item.Cost * quantity;
-if (!item.Coins && totalCost > player.Gold)
+if (!item.Coins && totalCost > await Task.Run(() => player.Gold))
 {
 progress.Report($"Not enough gold. Total: {totalCost:#,0}");
 dialogService.ShowMessageBox(
-$"Not enough gold to buy {quantity} {item.Name}.\r\nTotal: {totalCost:#,0}\r\nNeeded: {totalCost - player.Gold:#,0}",
+$"Not enough gold to buy {quantity} {item.Name}.\r\nTotal: {totalCost:#,0}\r\nNeeded: {totalCost - await Task.Run(() => player.Gold):#,0}",
 "Not enough gold");
 return;
 }
@@ -370,11 +370,11 @@ WarnAcPurchase(progress, dialogService);
 return;
 }
 int totalGoldCost = items.Where(i => !i.Coins).Sum(i => i.Cost);
-if (totalGoldCost > player.Gold)
+if (totalGoldCost > await Task.Run(() => player.Gold))
 {
 progress.Report($"Not enough gold. Total: {totalGoldCost:#,0}");
 dialogService.ShowMessageBox(
-$"Not enough gold to buy the {items.Count} items.\r\nTotal: {totalGoldCost:#,0}\r\nNeeded: {totalGoldCost - player.Gold:#,0}",
+$"Not enough gold to buy the {items.Count} items.\r\nTotal: {totalGoldCost:#,0}\r\nNeeded: {totalGoldCost - await Task.Run(() => player.Gold):#,0}",
 "Not enough gold");
 return;
 }

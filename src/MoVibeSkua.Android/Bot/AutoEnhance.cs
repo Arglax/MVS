@@ -186,7 +186,7 @@ string src = File.ReadAllText(core);
 string? forge = ExtractFunction(src, "bool ForgeEnhancementLibrary()");
 string? awe = ExtractFunction(src, "void AweEnhancementLibrary()");
 if (forge is null || awe is null)
-return Name + " couldn't read AUQW's enhancement list (CoreAdvanced.cs changed). Update the scripts in Repo, or tell the MVS Discord.";
+return Name + " couldn't find the enhancements list. Update your scripts in Repo, or ask on the MVS Discord.";
 StringBuilder lib = new();
 lib.AppendLine("    private " + forge.Trim());
 lib.AppendLine();

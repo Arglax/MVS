@@ -78,18 +78,37 @@ Trace.WriteLine($"Failed to save AutoJumpOnPositionChange; toggle reverted: {ex}
 [ObservableProperty]
 private RangedObservableCollection<string> _cells = new();
 public ImmutableList<string> Pads { get; }
-[RelayCommand]
-private void GetCurrent()
+private async Task<(string[] cells, string cell, string pad)> ReadMapAsync(bool withCurrent)
 {
-UpdateCells();
+try
+{
+return await Task.Run(() =>
+{
+string[] cells = _mapService.Cells?.Where(c => !string.IsNullOrWhiteSpace(c)).ToArray() ?? Array.Empty<string>();
+if (!withCurrent)
+return (cells, string.Empty, string.Empty);
 (string? cell, string? pad) = _mapService.GetCurrentCell();
+return (cells, cell ?? string.Empty, pad ?? string.Empty);
+});
+}
+catch (Exception ex)
+{
+Trace.WriteLine($"Jump menu could not read the map: {ex.Message}");
+return (Array.Empty<string>(), string.Empty, string.Empty);
+}
+}
+[RelayCommand]
+private async Task GetCurrent()
+{
+(string[] cells, string cell, string pad) = await ReadMapAsync(withCurrent: true);
+ApplyCells(cells);
 _suppressAutoJump = true;
 try
 {
 SelectedCell = string.Empty;
 SelectedPad = string.Empty;
-SelectedCell = cell ?? string.Empty;
-SelectedPad = pad ?? string.Empty;
+SelectedCell = cell;
+SelectedPad = pad;
 }
 finally
 {
@@ -124,10 +143,14 @@ Trace.WriteLine($"Jump menu jump failed: {ex}");
 }
 }
 [RelayCommand]
-public void UpdateCells()
+public async Task UpdateCells()
 {
-string[] newCells = _mapService.Cells.ToArray();
-if (Cells.SequenceEqual(newCells))
+(string[] cells, _, _) = await ReadMapAsync(withCurrent: false);
+ApplyCells(cells);
+}
+private void ApplyCells(string[] newCells)
+{
+if (newCells.Length == 0 || Cells.SequenceEqual(newCells))
 return;
 _suppressAutoJump = true;
 try

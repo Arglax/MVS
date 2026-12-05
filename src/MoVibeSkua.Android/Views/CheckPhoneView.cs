@@ -65,12 +65,12 @@ case < 0:
 Line("MVS could not read this phone's details.");
 break;
 case 0:
-Line("MVS may run slowly or close by itself on this phone. To get the most out of it:");
+Line("This phone may be slow for MVS. To get the most out of it:");
 Step(1, "Tap the *MVS crest* once, then *Graphics*.");
 Step(2, "Pick *Battery*, and keep *Auto smooth* on.");
 break;
 case 1:
-Line("MVS is playable on this phone. Busy maps may slow down: pick *Balanced* in *Graphics* and keep *Auto smooth* on.");
+Line("MVS works on this phone. Busy maps may slow down: pick *Balanced* in *Graphics* and keep *Auto smooth* on.");
 break;
 default:
 Line("MVS should run smoothly on this phone, even on the *Quality* preset.");

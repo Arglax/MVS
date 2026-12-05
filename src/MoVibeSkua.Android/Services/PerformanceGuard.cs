@@ -233,7 +233,7 @@ ApplyFramePacing();
 if (_showHardwareAlerts)
 {
 PostAlert(new HardwareAlertInfo(
-$"Frame Pace Throttled: Stepped down to {_dynamicPacedFps} FPS to prevent lag",
+$"Slowed to {_dynamicPacedFps} FPS to keep the game smooth.",
 HardwareAlertSeverity.Warning,
 Material.Icons.MaterialIconKind.SpeedometerSlow,
 "#D97706"));
@@ -332,7 +332,7 @@ Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand("{\"t\":\"botOnly\",\"v\"
 if (_showHardwareAlerts)
 {
 PostAlert(new HardwareAlertInfo(
-$"High Heat Alert ({battery:0.0}°C)! Throttled to 30 FPS to prevent shutdown",
+$"Phone is hot ({battery:0.0}°C). Slowed down to cool off.",
 HardwareAlertSeverity.Critical,
 Material.Icons.MaterialIconKind.Fire,
 "#DC2626"));
@@ -405,7 +405,7 @@ MemoryPressurePurged?.Invoke();
 if (_showHardwareAlerts)
 {
 PostAlert(new HardwareAlertInfo(
-$"Low Memory Pressure ({level}): Purged UI caches & freed RAM",
+$"Low memory. Freed some space.",
 HardwareAlertSeverity.Warning,
 Material.Icons.MaterialIconKind.Memory,
 "#D97706"));

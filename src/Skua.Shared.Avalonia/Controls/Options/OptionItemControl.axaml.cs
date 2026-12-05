@@ -58,15 +58,20 @@ _ => BuildFallbackItem(vm, compactText)
 private static Control BuildLabel(DisplayOptionItemViewModelBase vm, bool compactText = false)
 {
 StackPanel label = new() { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-StackPanel titleLine = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
-titleLine.Children.Add(new TextBlock { Text = vm.Content, Classes = { "option-title" } });
+TextBlock title = new() { Text = vm.Content, Classes = { "option-title" }, TextWrapping = global::Avalonia.Media.TextWrapping.Wrap };
 if (vm.RequiresRestart)
 {
+StackPanel titleLine = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+titleLine.Children.Add(title);
 Border chip = new() { Classes = { "chip", "warning" }, Child = new TextBlock { Text = "restart" } };
 ToolTip.SetTip(chip, "Takes effect after a restart");
 titleLine.Children.Add(chip);
-}
 label.Children.Add(titleLine);
+}
+else
+{
+label.Children.Add(title);
+}
 if (!compactText && !string.IsNullOrWhiteSpace(vm.Description) && vm.Description != vm.Content)
 label.Children.Add(new TextBlock { Text = vm.Description, Classes = { "option-description" } });
 if (!string.IsNullOrWhiteSpace(vm.Description))

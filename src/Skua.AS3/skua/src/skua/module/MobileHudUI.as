@@ -75,7 +75,8 @@ public class MobileHudUI extends Module {
         ["mvsInvUI", "Inventory UI", "MVS: larger inventory rows and category icons; classes show their rank, gear its enhancement.\nReopen the bag to see the change."],
         ["mvsInvFilter", "Inventory Filter", "MVS: sort weapons, armor, helms and capes by a damage type or a boost (the Sort chip in the bag).\nReopen the bag to see the change."],
         ["mvsClassRating", "Class Rating", "MVS: star ratings for classes in the inventory.\nReopen the bag to see the change."],
-        ["mvsDrops", "MVS Drops", "MVS: drops wait in the Drops panel and the bar instead of popping up over the game."]
+        ["mvsDrops", "MVS Drops", "MVS: drops wait in the Drops panel and the bar instead of popping up over the game."],
+        ["mvsAutoTurnIn", "Auto-Turn In", "MVS: turns in finished quests for you, as many as you can at once.\nAsks which reward you want. Off by default."]
     ];
     private static const MH_OPT_ONOFF:Object = {
         "mvsImproveFps": ["Smoother, steadier frames: in-between pictures, the frame governor, removed objects left still.", "Frames the way plain Ruffle draws them."],
@@ -87,7 +88,8 @@ public class MobileHudUI extends Module {
         "mvsInvUI": ["Bigger rows and icons; class ranks and enhancements shown.", "The game's normal inventory."],
         "mvsInvFilter": ["A Sort chip in the bag: by damage type or boost.", "The game's normal sorting."],
         "mvsClassRating": ["Star ratings on classes in the inventory and preview.", "No stars."],
-        "mvsDrops": ["Drops collect in the Drops panel and the bar.", "Drops pop up over the game as usual."]
+        "mvsDrops": ["Drops collect in the Drops panel and the bar.", "Drops pop up over the game as usual."],
+        "mvsAutoTurnIn": ["Finished quests turn in by themselves.", "You turn in quests yourself."]
     };
     private static var mhOptRowOf:Object = {};
     private static var mhOptTagOf:Dictionary = new Dictionary(true);

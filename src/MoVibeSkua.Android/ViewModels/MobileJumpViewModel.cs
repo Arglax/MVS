@@ -32,8 +32,13 @@ protected override void OnActivated()
 {
 Jump.IsActive = true;
 StrongReferenceMessenger.Default.Register<object, MapChangedMessage, int>(_recipient, (int)MessageChannels.GameEvents,
-(_, _) => RefreshHere());
+(_, _) =>
+{
 RefreshHere();
+Avalonia.Threading.Dispatcher.UIThread.Post(() => Jump.UpdateCellsCommand.Execute(null));
+});
+RefreshHere();
+Jump.UpdateCellsCommand.Execute(null);
 }
 protected override void OnDeactivated()
 {

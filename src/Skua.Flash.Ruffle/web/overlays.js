@@ -127,6 +127,37 @@
 #mvs-drops .sw.yes i { background: #4E9A4A; } #mvs-drops .sw.yes i::after { left: auto; right: 3px; background: #fff; }
 #mvs-drops .toast { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); background: #5E2418;
   border: 1px solid #A0432E; padding: 8px 14px; border-radius: 9px; font-weight: 600; }
+#mvs-turnin { position: fixed; z-index: 39; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 94vw);
+  max-height: 92vh; display: flex; flex-direction: column; background: rgba(22,17,12,.97); border: 1px solid #8A6A2E;
+  border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.6); color: #F2E8D2; font: 14px system-ui, sans-serif;
+  user-select: none; -webkit-user-select: none; }
+#mvs-turnin .hd { padding: 10px 14px 8px; border-bottom: 1px solid rgba(138,106,46,.5); }
+#mvs-turnin .hd .k { font: 700 11px system-ui; letter-spacing: .5px; color: #2A2016; background: #E8C15A; border-radius: 4px;
+  padding: 1px 6px; margin-right: 7px; vertical-align: 2px; }
+#mvs-turnin .hd b { font: 700 17px system-ui; color: #E8C15A; }
+#mvs-turnin .hd p { margin: 4px 0 0; font-size: 13px; color: #C8B89A; }
+#mvs-turnin .list { flex: 1; min-height: 60px; overflow-y: auto; padding: 8px 10px; display: grid; gap: 7px;
+  -webkit-overflow-scrolling: touch; }
+#mvs-turnin .row { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 4px 10px; border-radius: 10px;
+  background: rgba(255,255,255,.04); border: 1px solid rgba(138,106,46,.35); }
+#mvs-turnin .row.picked { border-color: #E8C15A; background: rgba(232,193,90,.12); }
+#mvs-turnin .ck { width: 26px; height: 26px; border-radius: 7px; border: 2px solid #8A6A2E; flex: none; display: flex;
+  align-items: center; justify-content: center; color: #2A2016; font: 900 16px system-ui; }
+#mvs-turnin .picked .ck { background: #E8C15A; border-color: #E8C15A; }
+#mvs-turnin .row b { flex: 1; min-width: 0; font: 600 15px system-ui; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mvs-turnin .row .q { font: 700 13px monospace; color: #E8C15A; flex: none; }
+#mvs-turnin .row .own { font: 700 10px system-ui; padding: 2px 6px; border-radius: 4px; background: #2F5A2A; color: #CFEFC9; flex: none; }
+#mvs-turnin .ft { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid rgba(138,106,46,.5); }
+#mvs-turnin button { min-height: 46px; padding: 4px 10px; border-radius: 9px; border: 1px solid #8A6A2E;
+  background: linear-gradient(#3A2D1E, #2A2016); color: #F2E8D2; font: 600 14px system-ui; }
+#mvs-turnin button small { display: block; font: 500 11px system-ui; color: #C8B89A; }
+#mvs-turnin button:active { filter: brightness(1.3); }
+#mvs-turnin button:disabled { opacity: .38; }
+#mvs-turnin button.ok { border-color: #4E9A4A; background: linear-gradient(#2F5A2A, #22421F); }
+#mvs-turnin button.no { border-color: #A0432E; background: linear-gradient(#5E2418, #43190F); }
+#mvs-turnin-toast { position: fixed; z-index: 37; left: 50%; top: 10px; transform: translateX(-50%); max-width: 80vw;
+  padding: 7px 14px; border-radius: 9px; background: rgba(22,17,12,.92); border: 1px solid #4E9A4A; color: #CFEFC9;
+  font: 600 13px system-ui; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 `;
         document.head.appendChild(s);
     }
@@ -377,8 +408,8 @@
         heatShown = kind;
         if (!worse && heatRank[heatDismissed] >= heatRank[kind]) return;
         if (kind === "hot")
-            showHeat("hot", `<b>Phone is hot${temp}.</b> ` + (m.lowered ? "Cooler mode is on: lighter graphics and steadier clocks until it is back under 45\u00B0C. " : "") +
-                "Expect a lower frame rate. A short break, unplugging the charger or taking off the case helps.");
+            showHeat("hot", `<b>Phone is hot${temp}.</b> ` + (m.lowered ? "Graphics are lowered until it cools. " : "") +
+                "A short break or unplugging the charger helps.");
         else
             showHeat("warm", `<b>${warmLabel}</b> Still full speed; at 47\u00B0C MVS switches to a cooler mode and the frame rate may drop.`, 12000);
     }
@@ -620,6 +651,60 @@
         }
         if (dropsEl) drawDrops();
     }
+    let turnInEl = null, turnInMsg = null, turnInPicked = new Set(), turnInToastTimer = 0;
+    function closeTurnIn() {
+        if (turnInEl) { turnInEl.remove(); turnInEl = null; }
+        turnInMsg = null; turnInPicked = new Set();
+    }
+    function turnInAnswer(mode) {
+        if (!turnInMsg) return;
+        const answer = { id: turnInMsg.id, mode, ids: mode === "pick" ? [...turnInPicked] : [] };
+        if (window.__skuaExt) { try { window.__skuaExt("mvsTurnIn", [JSON.stringify(answer)]); } catch (e) { } }
+        closeTurnIn();
+    }
+    function drawTurnIn() {
+        const m = turnInMsg, n = turnInPicked.size;
+        const rows = m.rewards.map(r => `<div class="row${turnInPicked.has(r.id) ? " picked" : ""}" data-id="${r.id}">
+            <div class="ck">${turnInPicked.has(r.id) ? "\u2713" : ""}</div><b>${esc(r.n)}</b>
+            ${r.own ? '<span class="own">OWNED</span>' : ""}<span class="q">\u00D7${r.q}</span></div>`).join("");
+        const pickText = n === 0 ? "Pick a reward" : n === 1 ? "Always this one" : "Only these " + n;
+        const pickSub = n > 1 ? "one each time" : n === 1 ? "every time" : "tap one or more";
+        turnInEl.innerHTML = `<div class="hd"><span class="k">MVS</span><b>${esc(m.name)}</b>
+            <p>Pick your reward.</p></div>
+            <div class="list">${rows}</div>
+            <div class="ft"><button class="ok" data-a="pick" ${n ? "" : "disabled"}>${pickText}<small>${pickSub}</small></button>
+            <button class="ok" data-a="all">Get them all<small>one each time</small></button>
+            <button data-a="later">Not now<small>ask me later</small></button>
+            <button class="no" data-a="skip">Skip this quest<small>I’ll do it myself</small></button></div>`;
+    }
+    function turnInAsk(m) {
+        if (!m || m.close || !Array.isArray(m.rewards) || !m.rewards.length) { closeTurnIn(); return; }
+        if (turnInMsg && turnInMsg.id === m.id) return;
+        css();
+        closeTurnIn();
+        turnInMsg = m;
+        turnInEl = document.createElement("div");
+        turnInEl.id = "mvs-turnin";
+        turnInEl.addEventListener("click", e => {
+            const btn = e.target.closest("button[data-a]");
+            if (btn) { if (!btn.disabled) turnInAnswer(btn.dataset.a); return; }
+            const row = e.target.closest(".row");
+            if (!row) return;
+            const id = Number(row.dataset.id);
+            if (turnInPicked.has(id)) turnInPicked.delete(id); else turnInPicked.add(id);
+            drawTurnIn();
+        });
+        document.body.appendChild(turnInEl);
+        drawTurnIn();
+    }
+    function turnInToast(text) {
+        css();
+        let t = document.getElementById("mvs-turnin-toast");
+        if (!t) { t = document.createElement("div"); t.id = "mvs-turnin-toast"; document.body.appendChild(t); }
+        t.textContent = "\u2714 " + String(text || "");
+        clearTimeout(turnInToastTimer);
+        turnInToastTimer = setTimeout(() => t.remove(), 3500);
+    }
     window.MvsOverlays = {
         init(playerGetter) { getPlayer = playerGetter; },
         scriptStatus,
@@ -627,6 +712,8 @@
         heat,
         dropsList,
         toggleDrops,
+        turnInAsk,
+        turnInToast,
         botOnly,
         isBotOnly: () => botOnlyOn
     };

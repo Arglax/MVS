@@ -31,12 +31,14 @@ return !Player.Playing ? ("Battleon", "Spawn", "Enter") : (MapName, Cell, Pad);
 }
 public void Travel(object? info)
 {
-if (!Player.Playing || info is not IFastTravelItemViewModel vm)
+if (info is not IFastTravelItemViewModel vm)
 return;
 _ = Task.Run(() =>
 {
 try
 {
+if (!Player.Playing)
+return;
 if (vm.MapName != "tercessuinotlim")
 {
 Map.Join(UsePrivateRoom ? $"{vm.MapName}-{PrivateRoomNumber}" : vm.MapName, vm.Cell, vm.Pad);

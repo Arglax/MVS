@@ -97,16 +97,14 @@ if (verdict.Who == ScriptVerdicts.Who.Script)
 {
 body = $"“{script}” {what} because of a problem in the script itself, not in MVS.\n\n" +
 $"{verdict.Reason}\n{verdict.Short}\n\n" +
-"Please report it to the script team (Skua, VibeSkua and Tato) on their Discord so they can fix it. " +
-"Scripts are theirs, not MVS's. “Copy details” copies what they need.";
+"Tell the script makers (Skua, VibeSkua and Tato) on their Discord. “Copy details” gives them what they need.";
 buttons = new[] { "Copy details", "Report to script team", "OK" };
 }
 else
 {
 body = $"“{script}” {what} because of a problem in MVS, not in the script.\n\n" +
 $"{verdict.Reason}\n{verdict.Short}\n\n" +
-"Trying again often works. If MVS asks to send a report, Yes shows Arglax exactly where it broke so it can be " +
-"fixed in an update; the MVS Discord can help too. “Copy details” copies what happened.";
+"Trying again often works. Tap Yes on the report prompt so it can be fixed, or ask on the MVS Discord.";
 buttons = new[] { "Copy details", "MVS Discord", "OK" };
 }
 DialogResult result = dialogs.ShowMessageBox(body, starting ? "Script could not start" : "Script stopped", buttons);

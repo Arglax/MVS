@@ -21,6 +21,7 @@ _binding = binding;
 _options = options;
 Value = _options.OptionDictionary[_binding].Invoke();
 _options.PropertyChanged += Option_PropertyChanged;
+Refresh(0);
 }
 public BindingOptionItemViewModel(string content, string tag, string binding, TOptionBindingTarget options, IRelayCommand command) : base(content, tag, command, typeof(TDisplay))
 {
@@ -28,6 +29,7 @@ _binding = binding;
 _options = options;
 Value = _options.OptionDictionary[_binding].Invoke();
 _options.PropertyChanged += Option_PropertyChanged;
+Refresh(0);
 }
 public BindingOptionItemViewModel(string content, string description, string tag, string binding, TOptionBindingTarget options, IRelayCommand command) : base(content, description, tag, command, typeof(TDisplay))
 {
@@ -35,11 +37,36 @@ _binding = binding;
 _options = options;
 Value = _options.OptionDictionary[_binding].Invoke();
 _options.PropertyChanged += Option_PropertyChanged;
+Refresh(0);
 }
 private void Option_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 {
 if (e.PropertyName == _binding)
-Value = _options?.OptionDictionary[_binding].Invoke();
+Refresh(400);
+}
+private void Refresh(int delayMs)
+{
+_ = System.Threading.Tasks.Task.Run(async () =>
+{
+try
+{
+if (delayMs > 0)
+await System.Threading.Tasks.Task.Delay(delayMs).ConfigureAwait(false);
+if (_disposed)
+return;
+object? value = _options.OptionDictionary[_binding].Invoke();
+if (value is null)
+return;
+global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+{
+if (!_disposed && !Equals(Value, value))
+Value = value;
+});
+}
+catch
+{
+}
+});
 }
 public void Dispose()
 {

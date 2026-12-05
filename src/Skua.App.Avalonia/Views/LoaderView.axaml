@@ -9,31 +9,31 @@
              mc:Ignorable="d" d:DesignHeight="520" d:DesignWidth="720">
   <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">
   <Grid Margin="14" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-      <ListBox Grid.Column="0" Classes="segmented" Width="136" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}">
+    <Grid x:Name="TopGrid" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+      <ListBox x:Name="ModeTabs" Grid.Column="0" Classes="segmented" Width="136" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}">
         <ListBoxItem Content="Shop" />
         <ListBoxItem Content="Quests" />
       </ListBox>
-      <TextBox Grid.Column="1"
+      <TextBox x:Name="IdsBox" Grid.Column="1"
                PlaceholderText="IDs, e.g. 2566 or 101, 102"
                Text="{Binding InputIDs, Mode=TwoWay}">
         <TextBox.InnerLeftContent>
           <materialIcons:MaterialIcon Kind="Pound" Width="15" Height="15" Margin="10,0,0,0" Foreground="{DynamicResource SkuaMutedTextBrush}" />
         </TextBox.InnerLeftContent>
       </TextBox>
-      <Button Grid.Column="2" Classes="skua-button skua-primary w84" Command="{Binding LoadCommand}">
+      <Button x:Name="LoadButton" Grid.Column="2" Classes="skua-button skua-primary w84" Command="{Binding LoadCommand}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <materialIcons:MaterialIcon Kind="Download" Width="15" Height="15" />
           <TextBlock Text="Load" VerticalAlignment="Center" />
         </StackPanel>
       </Button>
     </Grid>
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,240" ColumnSpacing="6">
+    <Grid x:Name="HeaderGrid" Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
       <TextBlock Grid.Column="0" Classes="section-label" Text="QUEST CACHE" />
       <Border Grid.Column="1" Classes="count">
         <TextBlock Text="{Binding FilteredQuestIDs.Count}" />
       </Border>
-      <TextBox Grid.Column="3"
+      <TextBox x:Name="SearchBox" Grid.Column="3" Width="240"
                PlaceholderText="Search by name"
                Text="{Binding SearchText, Mode=TwoWay}">
         <TextBox.InnerLeftContent>

@@ -802,7 +802,7 @@
         return c.type === "m" ? "a monster" : "a player";
     }
     function sourceOf(a) {
-        if (!a.casters || !a.casters.length) return "Not named: the aura packet had no caster, and no skill hit at the same moment";
+        if (!a.casters || !a.casters.length) return "Unknown source.";
         return a.casters.map(c => casterName(c) + (c.via === "skill" ? " (the skill that hit at the same moment)" : c.via === "packet" ? " (from the aura packet)" : "")).join(", ");
     }
     function byLine(a) {

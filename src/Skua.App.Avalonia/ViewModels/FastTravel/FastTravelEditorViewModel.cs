@@ -24,8 +24,9 @@ private readonly IMapService _mapService;
 [ObservableProperty]
 private FastTravelItemViewModel _travel;
 [RelayCommand]
-private void GetCurrent()
+private async System.Threading.Tasks.Task GetCurrent()
 {
-(Travel.MapName, Travel.Cell, Travel.Pad) = _mapService.GetCurrentLocation();
+var here = await System.Threading.Tasks.Task.Run(() => _mapService.GetCurrentLocation());
+(Travel.MapName, Travel.Cell, Travel.Pad) = here;
 }
 }

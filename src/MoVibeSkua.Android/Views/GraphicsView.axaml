@@ -101,13 +101,13 @@
                                     <TextBlock Classes="page-sub" TextWrapping="Wrap" Text="Boosts each time you come back to MVS, at most every 5 minutes." />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoRamBoost}" OnContent="" OffContent="" VerticalAlignment="Center" />
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="page-sub" Foreground="#E0A060" TextWrapping="Wrap" IsVisible="{Binding AutoRamBoost}" Text="On: music, chats and other games in the background close when you return." />
+                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="page-sub" Foreground="#E0A060" TextWrapping="Wrap" IsVisible="{Binding AutoRamBoost}" Text="Closes other apps when you come back to MVS." />
                             </Grid>
                         </Border>
                         <Border Classes="page-row" BorderThickness="0">
                             <TextBlock Classes="page-sub" Foreground="#EAD9A8" TextWrapping="Wrap" Text="{Binding RamBoostStatus}" />
                         </Border>
-                        <Border Classes="page-note"><v:InfoText Lead="Note: " Markup="Android limits this. Apps on screen, playing music, system apps, your keyboard and home screen are never closed, and closed apps may restart on their own." /></Border>
+                        <Border Classes="page-note"><v:InfoText Lead="Note: " Markup="Some apps can't be closed, and others may reopen on their own." /></Border>
                         <Border Classes="page-band"><TextBlock Text="LIGHTER GAME" /></Border>
                         <Border Classes="page-row">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
@@ -164,7 +164,7 @@
                             </ComboBox>
                         </Grid>
                         <Grid ColumnDefinitions="110,*" ColumnSpacing="8" Margin="0,0,0,6">
-                            <TextBlock Classes="page-text" VerticalAlignment="Center" Text="Colours" />
+                            <TextBlock Classes="page-text" VerticalAlignment="Center" Text="Colors" />
                             <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ColourChoices}" SelectedItem="{Binding ColourStyle}">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:GraphicsViewModel+Choice">

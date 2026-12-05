@@ -62,7 +62,7 @@ _dialogService.ShowMessageBox($"Successfully equipped loadout: {SelectedLoadout.
 }
 }
 [RelayCommand]
-private void SaveCurrent()
+private async Task SaveCurrent()
 {
 if (!_loadoutService.IsLoggedIn)
 {
@@ -73,7 +73,7 @@ InputDialogViewModel dialog = new("Save Loadout", "Enter Loadout Name:", false);
 if (_dialogService.ShowDialog(dialog) != true || string.IsNullOrWhiteSpace(dialog.DialogTextInput))
 return;
 string name = dialog.DialogTextInput.Trim();
-var profile = _loadoutService.CreateFromCurrentEquipped(name);
+var profile = await Task.Run(() => _loadoutService.CreateFromCurrentEquipped(name));
 if (!_loadoutService.SaveLoadout(profile))
 {
 _dialogService.ShowMessageBox("You must be logged in to save loadouts.", "Save Failed");
@@ -129,14 +129,14 @@ OnPropertyChanged();
 }
 }
 [RelayCommand]
-private void ShowCurrent()
+private async Task ShowCurrent()
 {
 if (!_loadoutService.IsLoggedIn)
 {
 _dialogService.ShowMessageBox("You must be logged in to view your currently equipped items.", "Action Failed");
 return;
 }
-var current = _loadoutService.CreateFromCurrentEquipped("Currently Equipped");
+var current = await Task.Run(() => _loadoutService.CreateFromCurrentEquipped("Currently Equipped"));
 var existing = Loadouts.FirstOrDefault(l => l.Name == "Currently Equipped");
 if (existing != null)
 Loadouts.Remove(existing);

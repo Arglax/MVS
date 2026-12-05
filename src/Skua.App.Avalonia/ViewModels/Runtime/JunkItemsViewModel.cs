@@ -286,7 +286,7 @@ return;
 foreach (var item in selected)
 item.IsJunk = true;
 PersistFromEntries(Items.ToList());
-_junkService.SellAllJunk();
+await Task.Run(() => _junkService.SellAllJunk());
 await Refresh();
 }
 [RelayCommand]
@@ -305,7 +305,7 @@ yesAndNo: true);
 if (confirm != true)
 return;
 }
-_junkService.SellAllJunk();
+await Task.Run(() => _junkService.SellAllJunk());
 await Refresh();
 }
 partial void OnSkipSellWarningChanged(bool value)
