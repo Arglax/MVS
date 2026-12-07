@@ -36,7 +36,7 @@ new DisplayOptionItemViewModel<bool>("Disable AutoEnhance", "DisableAutoEnhance"
 new DisplayOptionItemViewModel<bool>("Disable BestGear", "DisableBestGear"),
 new DisplayOptionItemViewModel<bool>("Anti Lag", "AntiLag", true),
 new DisplayOptionItemViewModel<bool>("Incognito Mode", "IncognitoMode", true),
-new DisplayOptionItemViewModel<int>("Room Number", "PrivateRoomNr", 100000),
+new DisplayOptionItemViewModel<int>("Room Number", "1000–99999 joins that shared private room; 100000 or higher picks a random room", "PrivateRoomNr", 100000),
 new DisplayOptionItemViewModel<int>("Action Delay", "ActionDelayNr", 700),
 new DisplayOptionItemViewModel<int>("Exit Combat Delay", "ExitCombatNr", 1600),
 new DisplayOptionItemViewModel<int>("Hunt Delay", "HuntDelayNr", 100),

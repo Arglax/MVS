@@ -17,10 +17,27 @@ try { return File.Exists(ServerFile) ? File.ReadAllText(ServerFile).Trim() is { 
 catch { return null; }
 }
 }
+public static int? Room
+{
+get
+{
+try
+{
+if (File.Exists(RoomFile)
+&& int.TryParse(File.ReadAllText(RoomFile).Trim(), System.Globalization.CultureInfo.InvariantCulture, out int room)
+&& room is >= 1000 and <= 99999)
+return room;
+}
+catch { }
+return null;
+}
+}
 public static void Set(string server, int room, IEnumerable<string> usernames)
 {
 try
 {
+if (room is < 1000 or > 99999)
+room = Random.Shared.Next(10000, 100000);
 Directory.CreateDirectory(Army.StatusDirectory);
 File.WriteAllText(ServerFile, server);
 Directory.CreateDirectory(ClientFileSources.SkuaDIR);

@@ -278,6 +278,8 @@ LogStep(Army.Slot, "start", string.Empty, attempt, tries, "begin", detail: scrip
 Exception? ex;
 try
 {
+if (ArmyTeam.Room is { } teamRoom)
+bot.Options.PrivateNumber = teamRoom;
 scripts.SetLoadedScript(command.Script);
 if (ScriptLoaderViewModel.BeforeStart is { } before)
 {

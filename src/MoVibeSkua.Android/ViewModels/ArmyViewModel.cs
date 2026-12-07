@@ -226,7 +226,7 @@ Army.ClientStatus? status = statuses.GetValueOrDefault(client.Slot);
 bool loggedIn = status?.LoggedIn == true;
 string name = !loggedIn ? Army.Label(client.Slot) : masked ? Platform.Streamer.Alias(client.Slot) : status!.Name;
 string sub = loggedIn ? $"{Army.Label(client.Slot)} · in game" : "Not logged in";
-Team.Add(new RunAllTeamItem(name, sub, loggedIn, loggedIn, null, client.Slot, this));
+Team.Add(new RunAllTeamItem(name, sub, loggedIn, loggedIn, loggedIn ? status!.Name : null, client.Slot, this));
 }
 }
 UpdateRoom();
@@ -320,7 +320,7 @@ ArmyRunAll.LogStep(0, "trust", string.Empty, 1, 1, "ok", "ApprovedForAll", Path.
 List<SavedAccount> saved = SavedAccounts.Load();
 string teamServer = picked.Select(t => saved.Find(a => a.Username.Equals(t.Username, StringComparison.OrdinalIgnoreCase))?.Server)
 .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? "Twilly";
-int teamRoom = Random.Shared.Next(100000, 999999);
+int teamRoom = Random.Shared.Next(10000, 100000);
 ArmyTeam.Set(teamServer, teamRoom, picked.Select(t => t.Username).Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u!));
 List<RunAllTeamItem> toOpen = picked.Where(t => t.Slot is null).ToList();
 List<(RunAllTeamItem, string)> noRoom = new();

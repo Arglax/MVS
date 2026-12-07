@@ -1,7 +1,7 @@
 # MVS version file, read by the app to offer updates and show notices.
-version: 1.0.8.1
+version: 1.0.8.2
 release_url: https://github.com/Arglax/MVS/releases/latest
-apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v1-0-8-1.apk
-notice_id: 2026-12-06-1.0.8.1
-notice_title: MVS 1.0.8.1
-notice_text: Fixed: game engine crash on tablets and older Android WebViews.
+apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v1-0-8-2.apk
+notice_id: 2026-12-07-1.0.8.2
+notice_title: MVS 1.0.8.2
+notice_text: Fixed: Army "Run on all clients" putting accounts in different private rooms.
