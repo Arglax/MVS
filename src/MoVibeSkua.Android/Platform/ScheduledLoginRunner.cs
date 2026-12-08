@@ -17,9 +17,7 @@ using Trace = System.Diagnostics.Trace;
 namespace MoVibeSkua.Android.Platform;
 public static class ScheduledLoginRunner
 {
-private const string TargetMap = "battleontown-69696";
 private const string TargetMapName = "battleontown";
-private const int TargetRoomNumber = 69696;
 private static readonly TimeSpan HardSafetyTimeout = TimeSpan.FromMinutes(4);
 private static readonly SemaphoreSlim RunGate = new(1, 1);
 private static readonly object StateLock = new();
@@ -218,17 +216,19 @@ else
 await WaitUntilAsync(() => bot.Player.Playing && bot.Flash.IsWorldLoaded, TimeSpan.FromSeconds(25), ct).ConfigureAwait(false);
 }
 await Task.Delay(1500, ct).ConfigureAwait(false);
-SetStatus($"Joining {TargetMap}...");
-if (!await JoinTargetMapAsync(bot, ct).ConfigureAwait(false))
+int roomNumber = ScheduledLoginStore.NormalizeRoomNumber(config.RoomNumber);
+string targetMap = $"{TargetMapName}-{roomNumber}";
+SetStatus($"Joining {targetMap}...");
+if (!await JoinTargetMapAsync(bot, targetMap, roomNumber, ct).ConfigureAwait(false))
 {
-finalStatus = $"Failed: Could not join {TargetMap}";
+finalStatus = $"Failed: Could not join {targetMap}";
 return;
 }
-SetStatus("Locating Frogzard (< 500 HP)...");
+SetStatus("Locating Frogzard...");
 Monster? target = await WaitForTargetFrogzardAsync(bot, TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
 if (target is null)
 {
-finalStatus = $"Failed: No Frogzard (< 500 HP) found in {TargetMap}";
+finalStatus = $"Failed: No Frogzard found in {targetMap}";
 return;
 }
 SetStatus($"Found {target.Name} ({Math.Max(target.MaxHP, target.HP)} HP) in {target.Cell}. Moving & engaging...");
@@ -249,11 +249,11 @@ killsBefore,
 ct).ConfigureAwait(false);
 if (!killed)
 {
-finalStatus = "Failed: Could not confirm Frogzard (< 500 HP) kill before timeout";
+finalStatus = "Failed: Could not confirm Frogzard kill before timeout";
 return;
 }
 succeeded = true;
-finalStatus = $"Success: Killed {target.Name} (< 500 HP) in {TargetMap} on {server}";
+finalStatus = $"Success: Killed {target.Name} in {targetMap} on {server}";
 SetStatus(finalStatus);
 }
 catch (OperationCanceledException)
@@ -349,16 +349,17 @@ finally
 flash.FlashCall -= OnCall;
 }
 }
-private static async Task<bool> JoinTargetMapAsync(IScriptInterface bot, CancellationToken ct)
+private static async Task<bool> JoinTargetMapAsync(IScriptInterface bot, string targetMap, int targetRoomNumber, CancellationToken ct)
 {
-static bool IsInTargetRoom(IScriptInterface b)
+string roomText = targetRoomNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
+bool IsInTargetRoom(IScriptInterface b)
 {
 try
 {
 return b.Map.Name.Equals(TargetMapName, StringComparison.OrdinalIgnoreCase)
 && b.Map.Loaded
-&& (b.Map.RoomNumber == TargetRoomNumber
-|| b.Map.FullName.Contains("69696", StringComparison.OrdinalIgnoreCase));
+&& (b.Map.RoomNumber == targetRoomNumber
+|| b.Map.FullName.Contains(roomText, StringComparison.OrdinalIgnoreCase));
 }
 catch
 {
@@ -371,13 +372,13 @@ if (IsInTargetRoom(bot))
 return true;
 if (bot.Map.Name.Equals(TargetMapName, StringComparison.OrdinalIgnoreCase))
 {
-bot.Map.JoinPacket(TargetMap);
+bot.Map.JoinPacket(targetMap);
 if (await WaitUntilAsync(() => IsInTargetRoom(bot), TimeSpan.FromSeconds(12), ct).ConfigureAwait(false))
 return true;
 bot.Map.Join("battleon", ignoreCheck: true);
 await WaitUntilAsync(() => bot.Map.Name.Equals("battleon", StringComparison.OrdinalIgnoreCase) && bot.Map.Loaded, TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
 }
-await Task.Run(() => bot.Map.Join(TargetMap, ignoreCheck: true), ct).ConfigureAwait(false);
+await Task.Run(() => bot.Map.Join(targetMap, ignoreCheck: true), ct).ConfigureAwait(false);
 if (await WaitUntilAsync(() => IsInTargetRoom(bot), TimeSpan.FromSeconds(15), ct).ConfigureAwait(false))
 {
 await Task.Delay(800, ct).ConfigureAwait(false);

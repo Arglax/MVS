@@ -25,6 +25,7 @@ new BatteryChoice("At least 50%", 50)
 };
 private readonly IScriptInterface _bot;
 private bool _loading;
+private bool _saving;
 public ScheduledLoginViewModel(IScriptInterface bot)
 {
 _bot = bot;
@@ -49,6 +50,9 @@ private string? _selectedAccount;
 [ObservableProperty]
 [NotifyPropertyChangedFor(nameof(SummaryLine))]
 private string? _selectedServer;
+[ObservableProperty]
+[NotifyPropertyChangedFor(nameof(SummaryLine))]
+private string _roomNumberText = ScheduledLoginStore.DefaultRoomNumber.ToString();
 [ObservableProperty]
 private bool _wifiOnly;
 [ObservableProperty]
@@ -77,12 +81,13 @@ public string SummaryLine
 {
 get
 {
+int room = ScheduledLoginStore.ParseRoomNumber(RoomNumberText);
 if (!IsEnabled)
-return "Off · Runs daily to kill Frogzard (< 500 HP) in battleontown-69696";
+return $"Off · Runs daily in battleontown-{room}";
 TimeSpan time = ScheduledTime ?? new TimeSpan(8, 0, 0);
 string who = string.IsNullOrWhiteSpace(SelectedAccount) ? "No account selected" : SelectedAccount;
 string srv = string.IsNullOrWhiteSpace(SelectedServer) ? "Twilly" : SelectedServer;
-return $"Daily at {time:hh\\:mm} · {who} ({srv})";
+return $"Daily at {time:hh\\:mm} · {who} ({srv}) · room {room}";
 }
 }
 public void RefreshState()
@@ -91,6 +96,8 @@ LoadFromStore();
 }
 private void OnExternalStateChanged()
 {
+if (_saving)
+return;
 Dispatcher.UIThread.Post(LoadFromStore);
 }
 private void LoadFromStore()
@@ -119,6 +126,7 @@ SelectedAccount = accountPick;
 if (!string.IsNullOrWhiteSpace(resolvedServer) && !Servers.Contains(resolvedServer))
 Servers.Insert(0, resolvedServer);
 SelectedServer = resolvedServer;
+RoomNumberText = config.RoomNumber.ToString();
 WifiOnly = config.WifiOnly;
 SelectedMinBattery = BatteryChoices.FirstOrDefault(b => b.Percent == config.MinBatteryPercent)
 ?? BatteryChoices[2];
@@ -198,6 +206,7 @@ SelectedServer = match.Server;
 PersistAndArm();
 }
 partial void OnSelectedServerChanged(string? value) => PersistAndArm();
+partial void OnRoomNumberTextChanged(string value) => PersistAndArm();
 private void PersistAndArm()
 {
 if (_loading)
@@ -211,9 +220,13 @@ Hour = t.Hours,
 Minute = t.Minutes,
 AccountUsername = SelectedAccount?.Trim() ?? string.Empty,
 Server = SelectedServer?.Trim() ?? string.Empty,
+RoomNumber = ScheduledLoginStore.ParseRoomNumber(RoomNumberText),
 WifiOnly = WifiOnly,
 MinBatteryPercent = SelectedMinBattery?.Percent ?? 15
 };
+_saving = true;
+try
+{
 ScheduledLoginStore.Save(updated);
 if (updated.Enabled)
 {
@@ -224,6 +237,11 @@ else
 {
 ScheduledLoginScheduler.Cancel(global::Android.App.Application.Context);
 NextRunText = "Off";
+}
+}
+finally
+{
+_saving = false;
 }
 }
 [RelayCommand]

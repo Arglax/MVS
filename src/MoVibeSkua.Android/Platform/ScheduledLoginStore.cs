@@ -11,6 +11,7 @@ public int Hour { get; init; } = 8;
 public int Minute { get; init; }
 public string AccountUsername { get; init; } = string.Empty;
 public string Server { get; init; } = string.Empty;
+public int RoomNumber { get; init; } = ScheduledLoginStore.DefaultRoomNumber;
 public bool WifiOnly { get; init; }
 public int MinBatteryPercent { get; init; } = 15;
 public long NextRunAtUtcMs { get; init; }
@@ -20,12 +21,14 @@ public string LastStatus { get; init; } = string.Empty;
 public static class ScheduledLoginStore
 {
 public const string PrefsName = "movibeskua.scheduled_login";
+public const int DefaultRoomNumber = 69696;
 private const string LoginPrefsName = "movibeskua.login";
 private const string KeyEnabled = "enabled";
 private const string KeyHour = "hour";
 private const string KeyMinute = "minute";
 private const string KeyAccount = "account";
 private const string KeyServer = "server";
+private const string KeyRoomNumber = "roomNumber";
 private const string KeyWifiOnly = "wifiOnly";
 private const string KeyMinBattery = "minBattery";
 private const string KeyNextRunAt = "nextRunAt";
@@ -35,6 +38,17 @@ private static readonly object Gate = new();
 public static event Action? Changed;
 private static ISharedPreferences? Prefs(Context? context = null) =>
 (context ?? global::Android.App.Application.Context).GetSharedPreferences(PrefsName, FileCreationMode.Private);
+public static int NormalizeRoomNumber(int room) =>
+room is >= 1 and <= 999999 ? room : DefaultRoomNumber;
+public static int ParseRoomNumber(string? text)
+{
+if (string.IsNullOrWhiteSpace(text))
+return DefaultRoomNumber;
+string digits = new(text.Where(char.IsDigit).ToArray());
+return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int n)
+? NormalizeRoomNumber(n)
+: DefaultRoomNumber;
+}
 public static ScheduledLoginConfig Load(Context? context = null)
 {
 lock (Gate)
@@ -44,6 +58,7 @@ if (prefs is null)
 return new ScheduledLoginConfig();
 int hour = Math.Clamp(prefs.GetInt(KeyHour, 8), 0, 23);
 int minute = Math.Clamp(prefs.GetInt(KeyMinute, 0), 0, 59);
+int roomNumber = NormalizeRoomNumber(prefs.GetInt(KeyRoomNumber, DefaultRoomNumber));
 int minBatt = Math.Clamp(prefs.GetInt(KeyMinBattery, 15), 0, 100);
 return new ScheduledLoginConfig
 {
@@ -52,6 +67,7 @@ Hour = hour,
 Minute = minute,
 AccountUsername = prefs.GetString(KeyAccount, string.Empty) ?? string.Empty,
 Server = prefs.GetString(KeyServer, string.Empty) ?? string.Empty,
+RoomNumber = roomNumber,
 WifiOnly = prefs.GetBoolean(KeyWifiOnly, false),
 MinBatteryPercent = minBatt,
 NextRunAtUtcMs = prefs.GetLong(KeyNextRunAt, 0),
@@ -72,6 +88,7 @@ editor.PutInt(KeyHour, Math.Clamp(config.Hour, 0, 23));
 editor.PutInt(KeyMinute, Math.Clamp(config.Minute, 0, 59));
 editor.PutString(KeyAccount, config.AccountUsername ?? string.Empty);
 editor.PutString(KeyServer, config.Server ?? string.Empty);
+editor.PutInt(KeyRoomNumber, NormalizeRoomNumber(config.RoomNumber));
 editor.PutBoolean(KeyWifiOnly, config.WifiOnly);
 editor.PutInt(KeyMinBattery, Math.Clamp(config.MinBatteryPercent, 0, 100));
 editor.PutLong(KeyNextRunAt, config.NextRunAtUtcMs);
