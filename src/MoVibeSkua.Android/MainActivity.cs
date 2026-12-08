@@ -5,7 +5,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
+using Android.Graphics;
 using Android.OS;
 using Android.Views;
 using Avalonia;
@@ -28,11 +30,79 @@ protected override void OnCreate(Bundle? savedInstanceState)
 {
 Current = this;
 Platform.AndroidBootstrap.Prepare(this);
+if (Platform.Army.IsFirst)
+Platform.ScheduledLoginRunner.HandleIntent(Intent, fromColdStart: true);
 base.OnCreate(savedInstanceState);
+ApplyOrientation();
 HideFromScreenReaders();
 Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
 Services.PerformanceMode.Apply(this);
 Services.PerformanceGuard.Instance.Initialize(this);
+}
+public static bool IsPortraitAllowed()
+{
+try
+{
+ISharedPreferences? prefs = global::Android.App.Application.Context.GetSharedPreferences("movibeskua.shell", FileCreationMode.Private);
+return prefs?.GetBoolean("gfx.allowPortrait", false) ?? false;
+}
+catch
+{
+return false;
+}
+}
+public static void SetAllowPortrait(bool allow)
+{
+Activity? activity = Current;
+if (activity is null)
+return;
+activity.RunOnUiThread(() =>
+{
+try
+{
+activity.RequestedOrientation = allow ? ScreenOrientation.FullUser : ScreenOrientation.SensorLandscape;
+}
+catch { }
+});
+}
+public void ApplyOrientation()
+{
+try
+{
+RequestedOrientation = IsPortraitAllowed() ? ScreenOrientation.FullUser : ScreenOrientation.SensorLandscape;
+}
+catch { }
+}
+public double GetVisibleKeyboardHeightDip()
+{
+try
+{
+View? decor = Window?.DecorView;
+if (decor is null || decor.Height <= 0)
+return 0;
+float density = Resources?.DisplayMetrics?.Density ?? 1f;
+if (density <= 0)
+density = 1f;
+AndroidX.Core.View.WindowInsetsCompat? insets = AndroidX.Core.View.ViewCompat.GetRootWindowInsets(decor);
+if (insets is not null)
+{
+bool imeVisible = insets.IsVisible(AndroidX.Core.View.WindowInsetsCompat.Type.Ime());
+int imeBottom = insets.GetInsets(AndroidX.Core.View.WindowInsetsCompat.Type.Ime()).Bottom;
+int navBottom = insets.GetInsets(AndroidX.Core.View.WindowInsetsCompat.Type.NavigationBars()).Bottom;
+if (imeVisible && imeBottom > navBottom)
+return (imeBottom - navBottom) / density;
+if (!imeVisible && OperatingSystem.IsAndroidVersionAtLeast(30))
+return 0;
+}
+global::Android.Graphics.Rect visible = new();
+decor.GetWindowVisibleDisplayFrame(visible);
+int obscuredPx = decor.Height - visible.Bottom;
+return obscuredPx > decor.Height * 0.15 ? obscuredPx / density : 0;
+}
+catch
+{
+return 0;
+}
 }
 private void HideFromScreenReaders()
 {
@@ -112,6 +182,12 @@ base.OnTrimMemory(level);
 if (level is global::Android.Content.TrimMemory.RunningCritical or global::Android.Content.TrimMemory.Complete)
 Usage.UsageTracker.OnLowMemory();
 Services.PerformanceGuard.OnTrimMemory(level);
+}
+public override void OnLowMemory()
+{
+base.OnLowMemory();
+Usage.UsageTracker.OnLowMemory();
+Services.PerformanceGuard.OnLowMemory();
 }
 private bool _touchOnGame;
 private Handler? _handler;
@@ -202,12 +278,24 @@ if (e is { IsSystem: false } && Controls.GameView.WebView is { HasFocus: true } 
 return true;
 return base.DispatchKeyEvent(e);
 }
+protected override void OnNewIntent(Intent? intent)
+{
+base.OnNewIntent(intent);
+Intent = intent;
+if (Platform.Army.IsFirst)
+Platform.ScheduledLoginRunner.HandleIntent(intent, fromColdStart: false);
+}
 protected override void OnResume()
 {
 base.OnResume();
+ApplyOrientation();
 Controls.GameView.Resume();
+Services.AudioFocusWatcher.OnForegroundChanged(true);
 Usage.UsageTracker.OnForeground();
 Diagnostics.RunNotifier.OnScreen();
+Platform.HibernationGuard.Refresh();
+if (Platform.Army.IsFirst)
+Platform.ScheduledLoginScheduler.EnsureArmed(this);
 }
 protected override void OnStop()
 {
@@ -225,6 +313,8 @@ Services.RamBoost.AutoBoostOnForeground();
 }
 protected override void OnPause()
 {
+Controls.GameView.ReleaseKeys();
+Services.AudioFocusWatcher.OnForegroundChanged(false);
 Usage.UsageTracker.OnBackground();
 base.OnPause();
 }

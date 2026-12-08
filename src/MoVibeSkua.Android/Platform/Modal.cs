@@ -14,6 +14,20 @@ internal static class Modal
 private static IntPtr _loopClass;
 private static IntPtr _runMethod;
 private static IntPtr _quitMethod;
+private static readonly Dictionary<Control, Action> DismissActions = new(ReferenceEqualityComparer.Instance);
+public static bool TryDismissTop()
+{
+MobileShellView? shell = MobileShellView.Instance;
+if (shell is null)
+return false;
+Control? top = shell.TopDialog;
+if (top is not null && DismissActions.TryGetValue(top, out Action? dismiss))
+{
+dismiss();
+return true;
+}
+return false;
+}
 public static T Run<T>(Func<Action<T>, Control> build, T fallback)
 {
 if (Dispatcher.UIThread.CheckAccess())
@@ -24,15 +38,19 @@ return fallback;
 T result = fallback;
 bool closed = false;
 Control? card = null;
-card = build(value =>
+void Close(T value)
 {
 if (closed)
 return;
 closed = true;
 result = value;
+if (card is not null)
+DismissActions.Remove(card);
 shell.RemoveDialog(card!);
 QuitLoop();
-});
+}
+card = build(Close);
+DismissActions[card] = () => Close(fallback);
 shell.PushDialog(card);
 if (!closed)
 RunLoop();
@@ -49,19 +67,23 @@ return;
 }
 bool closed = false;
 Control? card = null;
-card = build(value =>
+void Close(T value)
 {
 if (closed)
 return;
 closed = true;
+if (card is not null)
+DismissActions.Remove(card);
 shell.RemoveDialog(card!);
 tcs.TrySetResult(value);
-});
+}
+card = build(Close);
+DismissActions[card] = () => Close(fallback);
 shell.PushDialog(card);
 });
 return tcs.Task.GetAwaiter().GetResult();
 }
-public static void Show(Func<Action<string>, Control> build)
+public static void Show(Func<Action<string>, Control> build, bool allowBackDismiss = true)
 {
 Dispatcher.UIThread.Post(() =>
 {
@@ -69,11 +91,16 @@ MobileShellView? shell = ArmyShell.Shell();
 if (shell is null)
 return;
 Control? card = null;
-card = build(_ =>
+void Close(string _ = "")
 {
-if (card is not null)
+if (card is null)
+return;
+DismissActions.Remove(card);
 shell.RemoveDialog(card);
-});
+}
+card = build(Close);
+if (allowBackDismiss)
+DismissActions[card] = () => Close();
 shell.PushDialog(card);
 });
 }

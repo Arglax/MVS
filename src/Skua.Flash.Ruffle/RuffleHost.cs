@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Reflection;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -25,23 +26,67 @@ private static readonly (string Host, int Port)[] _fallbackSockets = BuildFallba
 private readonly RuffleHostOptions _options;
 private readonly CancellationTokenSource _cts = new();
 private readonly ConcurrentDictionary<string, byte[]> _resourceCache = new();
-private readonly HttpClient _http;
+private readonly CookieContainer _cookies = new();
+private readonly object _proxyLock = new();
+private readonly List<HttpClient> _retiredClients = new();
+private volatile HttpClient _http;
+private string? _proxyKey;
+private volatile string? _activeProxyHost;
+private int _trimRunning;
 private TcpListener? _listener;
 private List<(string Host, int Port)>? _serverList;
 public RuffleHost(RuffleHostOptions? options = null)
 {
 _options = options ?? new RuffleHostOptions();
 Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+_http = CreateHttpClient(null, null);
+if (!string.IsNullOrWhiteSpace(_options.CacheDirectory))
+_ = Task.Run(TrimDiskCacheIfNeeded);
+}
+private HttpClient CreateHttpClient(Uri? proxyUri, string[]? bypassList)
+{
 SocketsHttpHandler handler = new()
 {
 AutomaticDecompression = DecompressionMethods.All,
 UseCookies = true,
-CookieContainer = new CookieContainer(),
+CookieContainer = _cookies,
 AllowAutoRedirect = true,
 PooledConnectionLifetime = TimeSpan.FromMinutes(5),
 ConnectTimeout = TimeSpan.FromSeconds(20)
 };
-_http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(90) };
+if (proxyUri is not null)
+{
+handler.UseProxy = true;
+handler.Proxy = new WebProxy(proxyUri, BypassOnLocal: true, BypassList: bypassList is { Length: > 0 } ? bypassList : null);
+}
+return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(90) };
+}
+public void UpdateSystemProxy(Uri? proxyUri, string[]? bypassList = null)
+{
+string key = proxyUri is null
+? string.Empty
+: $"{proxyUri.AbsoluteUri}|{string.Join(",", bypassList ?? Array.Empty<string>())}";
+bool changed;
+lock (_proxyLock)
+{
+if (string.Equals(_proxyKey ?? string.Empty, key, StringComparison.Ordinal))
+return;
+_proxyKey = key;
+_activeProxyHost = proxyUri is null ? null : $"{proxyUri.Host}:{proxyUri.Port}";
+HttpClient next = CreateHttpClient(proxyUri, bypassList);
+HttpClient prev = _http;
+_http = next;
+_retiredClients.Add(prev);
+changed = true;
+}
+if (changed)
+{
+Trace.WriteLine(_activeProxyHost is null
+? "[RuffleHost] system proxy cleared (direct connection)"
+: $"[RuffleHost] system proxy active: {_activeProxyHost}");
+if (_serverList is null)
+_ = Task.Run(RefreshServerListAsync);
+}
 }
 public ControlChannel Control { get; } = new();
 public RuffleHostOptions Options => _options;
@@ -235,6 +280,18 @@ Trace.WriteLine($"[ArmyMemory] gear download skipped ({skipped}): {uri.AbsoluteP
 await WriteText(stream, 404, "Not Found", "text/plain", "skipped while hidden", head.KeepAlive, ct).ConfigureAwait(false);
 return;
 }
+bool cacheableSwf = head.Method == "GET" && IsCacheableSwf(uri) && string.IsNullOrEmpty(head["Range"]);
+if (cacheableSwf && TryReadSwfCache(uri, out byte[] cachedSwf))
+{
+List<KeyValuePair<string, string>> cacheHeaders = new()
+{
+new("X-Content-Type-Options", "nosniff"),
+new("Content-Security-Policy", "sandbox"),
+new("Cache-Control", "public, max-age=86400")
+};
+await WriteResponse(stream, 200, "OK", "application/x-shockwave-flash", cachedSwf, head.KeepAlive, ct, cacheHeaders).ConfigureAwait(false);
+return;
+}
 HttpRequestMessage NewRequest()
 {
 HttpRequestMessage request = new(new HttpMethod(head.Method), uri);
@@ -280,6 +337,36 @@ await Task.Delay(waits[attempt], ct).ConfigureAwait(false);
 using HttpResponseMessage response = sent;
 byte[] content = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
 NetMeter.Download(uri.AbsolutePath, content.Length + body.Length);
+string contentType = response.Content.Headers.ContentType?.ToString() ?? GuessContentType(uri.AbsolutePath);
+bool expectsGamePayload = IsSwfRequest(uri) || uri.AbsolutePath.Contains("/api/data/gameversion", StringComparison.OrdinalIgnoreCase);
+if ((int)response.StatusCode is >= 200 and < 300 && expectsGamePayload && IsHtmlOrInvalidPayload(uri, contentType, content))
+{
+string detail = $"Unexpected response from {uri.Host} (captive Wi-Fi login or blocked page).";
+Trace.WriteLine($"[RuffleHost] proxy {uri} returned non-game payload ({contentType}, {content.Length} B)");
+if (IsStartupFile(uri))
+{
+NotifyLoadError("not-a-game", detail);
+_ = ReloadWhenReachable(uri.Host);
+}
+List<KeyValuePair<string, string>> errHeaders = new() { new("X-MVS-Load-Failure", "not-a-game") };
+await WriteResponse(stream, 502, "Bad Gateway", "text/plain", Encoding.UTF8.GetBytes(detail), head.KeepAlive, ct, errHeaders).ConfigureAwait(false);
+return;
+}
+if ((int)response.StatusCode == 407)
+{
+string detail = "Network proxy requires authentication (HTTP 407).";
+if (IsStartupFile(uri))
+NotifyLoadError("proxy", detail);
+}
+else if ((int)response.StatusCode >= 500 && IsStartupFile(uri))
+{
+NotifyLoadError("status", $"Game server returned HTTP {(int)response.StatusCode}.");
+_ = ReloadWhenReachable(uri.Host);
+}
+else if ((int)response.StatusCode == 200 && cacheableSwf && HasValidSwfMagic(content) && !IsNoStore(response))
+{
+TryWriteSwfCache(uri, content);
+}
 List<KeyValuePair<string, string>> headers = new()
 {
 new("X-Content-Type-Options", "nosniff"),
@@ -290,15 +377,19 @@ foreach (string name in _forwardedResponseHeaders)
 if (response.Headers.TryGetValues(name, out IEnumerable<string>? values) || response.Content.Headers.TryGetValues(name, out values))
 headers.Add(new(name, string.Join(", ", values)));
 }
-string contentType = response.Content.Headers.ContentType?.ToString() ?? GuessContentType(uri.AbsolutePath);
 await WriteResponse(stream, (int)response.StatusCode, response.ReasonPhrase ?? "OK", contentType, content, head.KeepAlive, ct, headers).ConfigureAwait(false);
 }
-catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or AuthenticationException)
 {
-Trace.WriteLine($"[RuffleHost] proxy {uri} failed: {ex.Message}");
+(string kind, string detail) = ClassifyException(ex, uri);
+Trace.WriteLine($"[RuffleHost] proxy {uri} failed [{kind}]: {ex.Message}");
 if (IsStartupFile(uri))
+{
+NotifyLoadError(kind, detail);
 _ = ReloadWhenReachable(uri.Host);
-await WriteText(stream, 502, "Bad Gateway", "text/plain", ex.Message, head.KeepAlive, ct).ConfigureAwait(false);
+}
+List<KeyValuePair<string, string>> errHeaders = new() { new("X-MVS-Load-Failure", kind) };
+await WriteResponse(stream, 502, "Bad Gateway", "text/plain", Encoding.UTF8.GetBytes(detail), head.KeepAlive, ct, errHeaders).ConfigureAwait(false);
 }
 }
 private static bool IsStartupFile(Uri uri) =>
@@ -318,9 +409,21 @@ while (DateTime.UtcNow < until)
 await Task.Delay(5000).ConfigureAwait(false);
 try
 {
-if ((await System.Net.Dns.GetHostAddressesAsync(host).ConfigureAwait(false)).Length > 0)
+bool reachable = false;
+if (_activeProxyHost is null)
+{
+reachable = (await Dns.GetHostAddressesAsync(host).ConfigureAwait(false)).Length > 0;
+}
+else
+{
+using HttpRequestMessage probe = new(HttpMethod.Head, _options.ServerListUrl);
+using HttpResponseMessage resp = await _http.SendAsync(probe, _cts.Token).ConfigureAwait(false);
+reachable = (int)resp.StatusCode < 500;
+}
+if (reachable)
 {
 Trace.WriteLine("[RuffleHost] connection back: reloading the game");
+Control.Post("{\"t\":\"loadClear\"}");
 Control.Post("{\"t\":\"reload\"}");
 return;
 }
@@ -335,6 +438,202 @@ finally
 {
 Interlocked.Exchange(ref _recovering, 0);
 }
+}
+private void NotifyLoadError(string kind, string detail)
+{
+string payload = JsonSerializer.Serialize(new { t = "loadError", kind, detail });
+Control.Post(payload);
+}
+private (string Kind, string Detail) ClassifyException(Exception ex, Uri uri)
+{
+for (Exception? cur = ex; cur is not null; cur = cur.InnerException)
+{
+if (cur is AuthenticationException auth)
+{
+string msg = auth.Message;
+bool dateIssue = msg.Contains("expired", StringComparison.OrdinalIgnoreCase)
+|| msg.Contains("not yet valid", StringComparison.OrdinalIgnoreCase)
+|| msg.Contains("valid", StringComparison.OrdinalIgnoreCase);
+return dateIssue
+? ("certificate-date", "SSL certificate date mismatch. Check your device clock and date.")
+: ("certificate", $"SSL/TLS certificate verification failed for {uri.Host}.");
+}
+if (cur is HttpRequestException hre)
+{
+if (hre.StatusCode == HttpStatusCode.ProxyAuthenticationRequired || hre.HttpRequestError == HttpRequestError.ProxyTunnelError)
+return ("proxy", "Network proxy rejected or failed to tunnel the game connection.");
+if (hre.StatusCode is { } sc)
+return ("status", $"Game server returned HTTP {(int)sc}.");
+}
+}
+return _activeProxyHost is { } proxy
+? ("proxy", $"Unable to reach {uri.Host} through proxy {proxy}.")
+: ("no-connection", $"No internet connection or {uri.Host} is unreachable.");
+}
+private static bool IsSwfRequest(Uri uri) =>
+uri.AbsolutePath.EndsWith(".swf", StringComparison.OrdinalIgnoreCase);
+private bool IsCacheableSwf(Uri uri) =>
+!string.IsNullOrWhiteSpace(_options.CacheDirectory)
+&& IsSwfRequest(uri)
+&& (uri.Host.Equals("aq.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".aq.com", StringComparison.OrdinalIgnoreCase))
+&& !uri.AbsolutePath.Contains("/api/", StringComparison.OrdinalIgnoreCase);
+private static bool HasValidSwfMagic(byte[] data) =>
+data.Length >= 8 && data[1] == (byte)'W' && data[2] == (byte)'S'
+&& (data[0] == (byte)'F' || data[0] == (byte)'C' || data[0] == (byte)'Z');
+private static bool IsHtmlOrInvalidPayload(Uri uri, string contentType, byte[] content)
+{
+if (contentType.Contains("text/html", StringComparison.OrdinalIgnoreCase))
+return true;
+if (IsSwfRequest(uri))
+return !HasValidSwfMagic(content);
+if (content.Length > 0)
+{
+int i = 0;
+while (i < content.Length && content[i] <= 32) i++;
+if (i < content.Length && content[i] == (byte)'<')
+return true;
+}
+return false;
+}
+private static bool IsNoStore(HttpResponseMessage response)
+{
+CacheControlHeaderValue? cc = response.Headers.CacheControl;
+return cc is not null && (cc.NoStore || (cc.MaxAge.HasValue && cc.MaxAge.Value <= TimeSpan.Zero));
+}
+private string CachePathFor(Uri uri)
+{
+byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri));
+return Path.Combine(_options.CacheDirectory!, Convert.ToHexString(hash).ToLowerInvariant() + ".swf");
+}
+private bool TryReadSwfCache(Uri uri, out byte[] data)
+{
+data = Array.Empty<byte>();
+try
+{
+string path = CachePathFor(uri);
+if (!File.Exists(path))
+return false;
+byte[] bytes = File.ReadAllBytes(path);
+if (!HasValidSwfMagic(bytes))
+{
+try { File.Delete(path); } catch { }
+return false;
+}
+DateTime now = DateTime.UtcNow;
+if ((now - File.GetLastWriteTimeUtc(path)).TotalHours >= 1)
+{
+try { File.SetLastWriteTimeUtc(path, now); } catch { }
+}
+data = bytes;
+return true;
+}
+catch
+{
+return false;
+}
+}
+private void TryWriteSwfCache(Uri uri, byte[] data)
+{
+string? dir = _options.CacheDirectory;
+if (string.IsNullOrWhiteSpace(dir))
+return;
+try
+{
+Directory.CreateDirectory(dir);
+string target = CachePathFor(uri);
+string tmp = $"{target}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+File.WriteAllBytes(tmp, data);
+File.Move(tmp, target, overwrite: true);
+if (Interlocked.Exchange(ref _trimRunning, 1) == 0)
+_ = Task.Run(TrimDiskCacheIfNeeded);
+}
+catch
+{
+}
+}
+private void TrimDiskCacheIfNeeded()
+{
+try
+{
+string? dir = _options.CacheDirectory;
+if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+return;
+DateTime staleTmpCutoff = DateTime.UtcNow.AddMinutes(-5);
+foreach (string tmp in Directory.EnumerateFiles(dir, "*.tmp"))
+{
+try
+{
+if (File.GetLastWriteTimeUtc(tmp) < staleTmpCutoff)
+File.Delete(tmp);
+}
+catch { }
+}
+long budget = _options.MaxCacheBytes;
+if (budget <= 0)
+return;
+List<FileInfo> files = new DirectoryInfo(dir).GetFiles("*.swf").OrderBy(f => f.LastWriteTimeUtc).ToList();
+long total = files.Sum(f => f.Length);
+if (total <= budget)
+return;
+long targetBytes = (long)(budget * 0.8);
+foreach (FileInfo f in files)
+{
+if (total <= targetBytes)
+break;
+long len = f.Length;
+try
+{
+f.Delete();
+total -= len;
+}
+catch { }
+}
+}
+catch
+{
+}
+finally
+{
+Interlocked.Exchange(ref _trimRunning, 0);
+}
+}
+public long GetGameCacheSizeBytes()
+{
+string? dir = _options.CacheDirectory;
+if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+return 0;
+try
+{
+long sum = 0;
+foreach (FileInfo f in new DirectoryInfo(dir).GetFiles("*.swf"))
+sum += f.Length;
+return sum;
+}
+catch
+{
+return 0;
+}
+}
+public int ClearGameCache()
+{
+string? dir = _options.CacheDirectory;
+if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+return 0;
+int removed = 0;
+try
+{
+foreach (string path in Directory.EnumerateFiles(dir))
+{
+try
+{
+File.Delete(path);
+removed++;
+}
+catch { }
+}
+}
+catch { }
+return removed;
 }
 #endregion
 #region WebSockets
@@ -605,7 +904,13 @@ _cts.Cancel();
 try { _listener?.Stop(); } catch { }
 _listener = null;
 Control.Dispose();
+lock (_proxyLock)
+{
 _http.Dispose();
+foreach (HttpClient old in _retiredClients)
+old.Dispose();
+_retiredClients.Clear();
+}
 _cts.Dispose();
 }
 }

@@ -200,7 +200,7 @@
         level: 0, floor: 0, low: 0, good: 0, settle: 0, gameRate: 30, rateAt: 0,
         upWait: 30, failedUpAt: 0, heat: "ok", lastFps: 0, gameQuality: "",
         trial: null, gpuBlockUntil: 0, recent: [],
-        throttled: false, smoothPoor: 0, smoothPausedUntil: 0
+        throttled: false, smoothPoor: 0, smoothPausedUntil: 0, powerSave: false
     };
     function governedQuality() {
         const own = gfx.quality || gov.gameQuality;
@@ -213,7 +213,7 @@
         return gfx.auto ? govLevels[gov.level].res : 1;
     }
     function governedSmooth() {
-        if (!(gfx.smooth > 0) || window.__mvsNoDraw || !window.__mvsOpts.mvsImproveFps) return 0;
+        if (gov.powerSave || !(gfx.smooth > 0) || window.__mvsNoDraw || !window.__mvsOpts.mvsImproveFps) return 0;
         if (!gfx.auto) return gfx.smooth;
         if (window.__mvsNoDraw || !govLevels[gov.level].smooth || gov.throttled || Date.now() < gov.smoothPausedUntil) return 0;
         return gfx.smooth;
@@ -512,7 +512,7 @@
             if (!perf.loaded) send({ t: "ext", n: "mvsGameLoad", a: [Math.round(performance.now())] });
             perf.loaded = true;
         }
-        if (name === "loaded") { setStatus(""); setTimeout(applyQuality, 0); setTimeout(applyTouchUi, 0); setTimeout(defaultCrowd, 0); setTimeout(defaultUntargetSelf, 0); }
+        if (name === "loaded") { setStatus(""); clearLoadError(); setTimeout(applyQuality, 0); setTimeout(applyTouchUi, 0); setTimeout(defaultCrowd, 0); setTimeout(defaultUntargetSelf, 0); }
         if (name === "mvsMenu") { try { window.MvsOverlays.menu(args); } catch (e) { log("menu: " + e); } }
         if (name === "mvsDrops") { try { window.MvsOverlays.dropsList(args); } catch (e) { log("drops: " + e); } }
         if (name === "mvsOption") {
@@ -526,11 +526,194 @@
         send({ t: "ext", n: String(name), a: Array.from(args || []) });
         return undefined;
     };
+    const loadErrorTitles = {
+        "no-connection": "No internet connection",
+        "proxy": "Proxy connection problem",
+        "not-a-game": "Network login or blocked response",
+        "certificate-date": "Check device clock & date",
+        "certificate": "Secure connection error",
+        "status": "Game server unavailable"
+    };
+    let loadErrEl = null;
+    function clearLoadError() {
+        if (loadErrEl) loadErrEl.style.display = "none";
+    }
+    function showLoadError(kind, detail) {
+        if (perf.loaded) return;
+        if (!loadErrEl) {
+            loadErrEl = document.createElement("div");
+            loadErrEl.id = "mvs-load-error";
+            loadErrEl.style.cssText = "position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:99995;max-width:min(92vw,440px);background:rgba(16,14,12,0.94);border:1px solid rgba(234,217,168,0.35);border-radius:10px;padding:12px 14px;color:#F5EFE0;font-family:sans-serif;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,0.6);display:none;";
+            loadErrEl.innerHTML = "<div id='mvs-le-title' style='font-weight:700;color:#FFD34D;margin-bottom:4px;'></div>"
+                + "<div id='mvs-le-detail' style='color:#D8CDB8;font-size:12px;line-height:1.35;margin-bottom:10px;'></div>"
+                + "<div style='display:flex;gap:8px;justify-content:flex-end;'>"
+                + "<button id='mvs-le-dismiss' style='background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);color:#D8CDB8;border-radius:6px;padding:5px 10px;font-size:12px;'>Dismiss</button>"
+                + "<button id='mvs-le-retry' style='background:#8B6914;border:1px solid #C89B3C;color:#FFF8E7;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:600;'>Retry</button>"
+                + "</div>";
+            document.body.appendChild(loadErrEl);
+            loadErrEl.querySelector("#mvs-le-dismiss").addEventListener("click", clearLoadError);
+            loadErrEl.querySelector("#mvs-le-retry").addEventListener("click", () => { clearLoadError(); location.reload(); });
+        }
+        loadErrEl.querySelector("#mvs-le-title").textContent = loadErrorTitles[kind] || "Could not load game";
+        loadErrEl.querySelector("#mvs-le-detail").textContent = detail || "Check your connection and try again.";
+        loadErrEl.style.display = "block";
+    }
+    const downKeys = new Map();
+    let syntheticRelease = false;
+    window.addEventListener("keydown", e => {
+        if (syntheticRelease) return;
+        const id = e.code || e.key || String(e.keyCode || 0);
+        downKeys.set(id, { key: e.key || "", code: e.code || "", keyCode: e.keyCode || 0 });
+    }, true);
+    window.addEventListener("keyup", e => {
+        if (syntheticRelease) return;
+        const id = e.code || e.key || String(e.keyCode || 0);
+        downKeys.delete(id);
+    }, true);
+    function releaseAllKeys() {
+        stopRepeat();
+        if (downKeys.size === 0) return;
+        const target = player || document;
+        const entries = Array.from(downKeys.values());
+        downKeys.clear();
+        syntheticRelease = true;
+        try {
+            for (const k of entries) {
+                target.dispatchEvent(new KeyboardEvent("keyup", {
+                    key: k.key, code: k.code, keyCode: k.keyCode, which: k.keyCode, bubbles: true, composed: true
+                }));
+            }
+        } catch (e) { }
+        syntheticRelease = false;
+    }
+    window.addEventListener("blur", releaseAllKeys);
+    function redrawNudge() {
+        const el = player;
+        if (!el) return;
+        el.style.width = "calc(100% - 1px)";
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            el.style.width = "";
+            try { window.dispatchEvent(new Event("resize")); } catch (e) { }
+        }));
+    }
+    let ctxLostTimer = 0;
+    function attachCanvasWatch(p) {
+        let tries = 0;
+        const probe = () => {
+            const c = p && p.shadowRoot ? p.shadowRoot.querySelector("canvas") : null;
+            if (!c) {
+                if (++tries < 40) setTimeout(probe, 150);
+                return;
+            }
+            if (c.__mvsCtxWatched) return;
+            c.__mvsCtxWatched = true;
+            c.addEventListener("webglcontextlost", e => {
+                e.preventDefault();
+                setStatus("Restoring graphics...");
+                log("webgl context lost");
+                clearTimeout(ctxLostTimer);
+                ctxLostTimer = setTimeout(() => {
+                    let last = 0;
+                    try { last = Number(sessionStorage.getItem("mvsCtxReload")) || 0; } catch (err) { }
+                    if (Date.now() - last > 60000) {
+                        try { sessionStorage.setItem("mvsCtxReload", String(Date.now())); } catch (err) { }
+                        log("webgl context did not restore in time; reloading");
+                        location.reload();
+                    }
+                }, 4000);
+            }, false);
+            c.addEventListener("webglcontextrestored", () => {
+                clearTimeout(ctxLostTimer);
+                ctxLostTimer = 0;
+                setStatus("");
+                log("webgl context restored");
+                redrawNudge();
+            }, false);
+        };
+        probe();
+    }
     let keyboardWanted = false;
+    let kbCloseTimer = 0;
+    let kbBarEl = null;
+    let bsDelayTimer = 0;
+    let bsRepeatTimer = 0;
+    function stopRepeat() {
+        clearTimeout(bsDelayTimer);
+        clearInterval(bsRepeatTimer);
+        bsDelayTimer = 0;
+        bsRepeatTimer = 0;
+    }
+    function pulseKey(key, keyCode) {
+        const target = player || document;
+        for (const type of ["keydown", "keyup"]) {
+            try {
+                target.dispatchEvent(new KeyboardEvent(type, {
+                    key, code: key, keyCode, which: keyCode, bubbles: true, composed: true, cancelable: true
+                }));
+            } catch (e) { }
+        }
+    }
+    function showKbBar(show) {
+        if (!show) {
+            stopRepeat();
+            if (kbBarEl) kbBarEl.style.display = "none";
+            return;
+        }
+        if (!kbBarEl) {
+            kbBarEl = document.createElement("div");
+            kbBarEl.id = "mvs-kb-bar";
+            kbBarEl.style.cssText = "position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:99990;height:32px;padding:0 6px;border-radius:16px;background:rgba(16,14,12,0.88);border:1px solid rgba(234,217,168,0.3);display:none;align-items:center;gap:5px;font-family:sans-serif;box-shadow:0 4px 12px rgba(0,0,0,0.45);touch-action:none;user-select:none;";
+            const mkBtn = (label, bg, title) => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.textContent = label;
+                b.title = title;
+                b.style.cssText = "height:24px;padding:0 9px;border-radius:12px;border:1px solid rgba(234,217,168,0.22);background:" + bg + ";color:#F5EFE0;font-size:12px;font-weight:600;line-height:22px;cursor:pointer;touch-action:none;";
+                b.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); });
+                return b;
+            };
+            const bs = mkBtn("\u232B", "rgba(255,255,255,0.09)", "Backspace");
+            const startBs = e => {
+                e.preventDefault(); e.stopPropagation();
+                stopRepeat();
+                pulseKey("Backspace", 8);
+                bsDelayTimer = setTimeout(() => {
+                    bsRepeatTimer = setInterval(() => pulseKey("Backspace", 8), 60);
+                }, 450);
+            };
+            bs.addEventListener("pointerdown", startBs);
+            bs.addEventListener("pointerup", stopRepeat);
+            bs.addEventListener("pointercancel", stopRepeat);
+            bs.addEventListener("pointerleave", stopRepeat);
+            const enter = mkBtn("\u21B5 Send", "rgba(200,155,60,0.28)", "Enter / Send");
+            enter.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); pulseKey("Enter", 13); });
+            const hide = mkBtn("\u2715 Hide", "rgba(255,255,255,0.07)", "Hide keyboard");
+            hide.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); hideKeyboardNow(); });
+            kbBarEl.appendChild(bs);
+            kbBarEl.appendChild(enter);
+            kbBarEl.appendChild(hide);
+            document.body.appendChild(kbBarEl);
+        }
+        kbBarEl.style.display = "flex";
+    }
+    function hideKeyboardNow() {
+        clearTimeout(kbCloseTimer);
+        kbCloseTimer = 0;
+        const wasWanted = keyboardWanted;
+        keyboardWanted = false;
+        showKbBar(false);
+        const p = player;
+        if (p) {
+            try { if (p.isVirtualKeyboardFocused && p.isVirtualKeyboardFocused()) p.container.focus({ preventScroll: true }); } catch (e) { }
+            try { if (p.virtualKeyboard && p.virtualKeyboard.blur) p.virtualKeyboard.blur(); } catch (e) { }
+        }
+        if (wasWanted) send({ t: "keyboardState", open: false });
+    }
     function focusKeyboard(p) {
         setTimeout(() => {
             if (!keyboardWanted) return;
             if (!p.isVirtualKeyboardFocused()) p.virtualKeyboard.focus({ preventScroll: true });
+            showKbBar(true);
             send({ t: "keyboard" });
         }, 0);
     }
@@ -538,6 +721,8 @@
         openVirtualKeyboard(p) {
             try {
                 if (loginLocked) return;
+                clearTimeout(kbCloseTimer);
+                kbCloseTimer = 0;
                 keyboardWanted = true;
                 if (!p.__skuaKeyboard) {
                     p.__skuaKeyboard = true;
@@ -545,18 +730,33 @@
                         if (keyboardWanted && p.isVirtualKeyboardFocused()) e.preventDefault();
                     });
                     p.container.addEventListener("focus", () => focusKeyboard(p));
+                    if (p.virtualKeyboard) {
+                        p.virtualKeyboard.addEventListener("beforeinput", e => {
+                            if (e.inputType === "deleteContentBackward") {
+                                e.preventDefault();
+                                pulseKey("Backspace", 8);
+                            } else if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") {
+                                e.preventDefault();
+                                pulseKey("Enter", 13);
+                            }
+                        }, true);
+                    }
                 }
                 focusKeyboard(p);
             } catch (e) { log("keyboard: " + e); }
         },
         closeVirtualKeyboard(p) {
             try {
-                keyboardWanted = false;
-                setTimeout(() => {
+                clearTimeout(kbCloseTimer);
+                kbCloseTimer = setTimeout(() => {
                     try {
-                        if (!keyboardWanted && p.isVirtualKeyboardFocused()) p.container.focus({ preventScroll: true });
+                        kbCloseTimer = 0;
+                        keyboardWanted = false;
+                        showKbBar(false);
+                        if (p.isVirtualKeyboardFocused()) p.container.focus({ preventScroll: true });
+                        send({ t: "keyboardState", open: false });
                     } catch (e) { log("keyboard: " + e); }
-                }, 0);
+                }, 130);
             } catch (e) { log("keyboard: " + e); }
         }
     };
@@ -684,6 +884,7 @@
                 break;
             case "background":
                 appInBackground = !!msg.v;
+                if (appInBackground) releaseAllKeys();
                 window.__mvsUpdateNoDraw();
                 setMuted("app", appInBackground);
                 if (!!window.__mvsBackground !== appInBackground) {
@@ -703,7 +904,41 @@
                 gpuRelease(lowMem);
                 break;
             case "reload":
+                clearLoadError();
                 location.reload();
+                break;
+            case "loadError":
+                showLoadError(msg.kind, msg.detail);
+                break;
+            case "loadClear":
+                clearLoadError();
+                break;
+            case "hideKeyboard":
+                hideKeyboardNow();
+                break;
+            case "releaseKeys":
+                releaseAllKeys();
+                break;
+            case "redraw":
+                redrawNudge();
+                break;
+            case "powerSave":
+                gov.powerSave = !!msg.on;
+                applySmooth();
+                break;
+            case "audioMute":
+                setMuted(String(msg.reason || "focus"), !!msg.on);
+                break;
+            case "memoryPressure": {
+                const lvl = Number(msg.level) || 0;
+                const keep = lvl >= 3 ? 0 : lvl >= 2 ? 20 : 60;
+                try { if (window.MvsOverlays && window.MvsOverlays.trimCache) window.MvsOverlays.trimCache(keep); } catch (e) { }
+                try { if (window.MvsAuras && window.MvsAuras.trimCache) window.MvsAuras.trimCache(lvl >= 3); } catch (e) { }
+                break;
+            }
+            case "mapShed":
+                try { if (window.MvsOverlays && window.MvsOverlays.trimCache) window.MvsOverlays.trimCache(40); } catch (e) { }
+                try { if (window.MvsAuras && window.MvsAuras.trimCache) window.MvsAuras.trimCache(false); } catch (e) { }
                 break;
             case "quick":
                 try { window.__quick.toggle(); } catch (e) { log("quick: " + e); }
@@ -715,6 +950,7 @@
                 try { player.ruffle().config = Object.assign({}, player.ruffle().config, { quality: msg.v }); } catch (e) { log(e); }
                 break;
             case "visible":
+                if (!msg.v) releaseAllKeys();
                 document.getElementById("player").style.visibility = msg.v ? "visible" : "hidden";
                 break;
             case "streamer":
@@ -801,7 +1037,10 @@
             log("unhandled rejection: " + msg);
             handleEnginePanic(msg, reason && reason.stack);
         });
-        document.addEventListener("visibilitychange", () => setMuted("page", document.hidden));
+        document.addEventListener("visibilitychange", () => {
+            setMuted("page", document.hidden);
+            if (document.hidden) releaseAllKeys();
+        });
         screenRatioCap = cfg.maxPixelRatio > 0 ? cfg.maxPixelRatio : 0;
         if (cfg.maxPixelRatio > 0 && window.devicePixelRatio > cfg.maxPixelRatio) {
             const cap = cfg.maxPixelRatio;
@@ -834,8 +1073,10 @@
         if (cfg.frameRate > 0) options.frameRate = cfg.frameRate;
         if (cfg.preferredRenderer) options.preferredRenderer = cfg.preferredRenderer;
         try {
+            attachCanvasWatch(player);
             await player.ruffle().load(options);
             if (gov.targetRate > 0) setTargetFps(gov.targetRate);
+            attachCanvasWatch(player);
         } catch (e) {
             log("start failed: " + e);
             await engineInitFailed(e);
@@ -913,6 +1154,8 @@
             setTimeout(() => location.reload(), 2500);
         } else {
             setStatus("The game couldn't start. Close MVS and open it again.");
+            showLoadError("no-connection", String((e && e.message) || e));
+            log("load failed: " + e);
         }
     }
     window.SkuaBridge = { boot, log };

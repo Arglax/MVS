@@ -56,6 +56,7 @@ ShowFps = _prefs.GetBoolean("gfx.fps", true);
 AutoSmooth = _prefs.GetBoolean("gfx.auto", true);
 HeatWarnings = _prefs.GetBoolean("gfx.heat", true);
 SmoothMotion = _prefs.GetBoolean("gfx.smooth", device.DefaultSmoothMotion);
+AllowPortrait = _prefs.GetBoolean("gfx.allowPortrait", false);
 Services.PerformanceGuard guard = Services.PerformanceGuard.Instance;
 EnablePerformanceGuard = guard.EnablePerformanceGuard;
 TargetFps = Find(TargetFpsOptions, guard.TargetFps.ToString(CultureInfo.InvariantCulture));
@@ -63,11 +64,11 @@ AutoThrottleOnOverheat = guard.AutoThrottleOnOverheat;
 ShowHardwareAlerts = guard.ShowHardwareAlerts;
 AutoRamBoost = Services.RamBoost.AutoBoost;
 _loading = false;
+Platform.HibernationGuard.Changed += () => Dispatcher.UIThread.Post(RefreshHibernationStatus);
 RefreshTelemetry();
 _telemetryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
 _telemetryTimer.Tick += (_, _) => { if (!Platform.BotControl.InBackground) RefreshTelemetry(); };
 _telemetryTimer.Start();
-_loading = false;
 }
 public IReadOnlyList<Choice> ResolutionChoices => Resolutions;
 public IReadOnlyList<Choice> AntiAliasChoices => AntiAliasing;
@@ -91,6 +92,14 @@ private double _lastDataMb = -1;
 private long _lastDataAt;
 [ObservableProperty]
 private string _livePacingStatus = "30 FPS locked";
+[ObservableProperty]
+private string _liveCacheStatus = "0.0 MB cached";
+[ObservableProperty]
+private string _cacheActionFeedback = string.Empty;
+[ObservableProperty]
+private string _hibernationStatus = "Checking...";
+[ObservableProperty]
+private bool _hibernationActionVisible;
 private DispatcherTimer? _telemetryTimer;
 [ObservableProperty]
 private Choice _resolution;
@@ -106,6 +115,8 @@ private bool _autoSmooth;
 private bool _heatWarnings;
 [ObservableProperty]
 private bool _smoothMotion;
+[ObservableProperty]
+private bool _allowPortrait;
 public IScriptOption Options => Ioc.Default.GetRequiredService<IScriptOption>();
 partial void OnResolutionChanged(Choice value) => Changed("gfxResolution");
 partial void OnAntiAliasChanged(Choice value) => Changed("gfxAntiAlias");
@@ -114,6 +125,13 @@ partial void OnShowFpsChanged(bool value) => Changed("gfxShowFps", value);
 partial void OnAutoSmoothChanged(bool value) => Changed("gfxAutoSmooth", value);
 partial void OnHeatWarningsChanged(bool value) => Changed("gfxHeatWarnings", value);
 partial void OnSmoothMotionChanged(bool value) => Changed("gfxSmoothMotion", value);
+partial void OnAllowPortraitChanged(bool value)
+{
+if (_loading)
+return;
+_prefs.Edit()!.PutBoolean("gfx.allowPortrait", value)!.Apply();
+MainActivity.SetAllowPortrait(value);
+}
 partial void OnEnablePerformanceGuardChanged(bool value)
 {
 if (_loading) return;
@@ -201,14 +219,15 @@ public void RefreshTelemetry()
 {
 Services.PerformanceGuard guard = Services.PerformanceGuard.Instance;
 int effective = Services.PerformanceGuard.EffectiveTargetFps;
+string extra = guard.IsPowerSaveMode ? " · Battery Saver" : guard.IsIdleBackground ? " · Idle BG" : "";
 if (!guard.EnablePerformanceGuard)
-LivePacingStatus = "Disabled (Unlimited)";
+LivePacingStatus = "Disabled (Unlimited)" + extra;
 else if (guard.IsThermalThrottled)
-LivePacingStatus = $"Throttled to {effective} FPS (Thermal Guard)";
+LivePacingStatus = $"Throttled to {effective} FPS (Thermal Guard){extra}";
 else if (guard.IsDynamicThrottled)
-LivePacingStatus = $"Dynamic Stepped to {effective} FPS (Strain Guard)";
+LivePacingStatus = $"Dynamic Stepped to {effective} FPS (Strain Guard){extra}";
 else
-LivePacingStatus = effective > 0 ? $"Locked: {effective} FPS" : "Unlimited";
+LivePacingStatus = (effective > 0 ? $"Locked: {effective} FPS" : "Unlimited") + extra;
 int status = guard.CurrentThermalStatus;
 double battery = guard.CurrentBatteryTemp;
 string statusStr = status switch
@@ -224,7 +243,12 @@ _ => "Normal"
 };
 LiveThermalStatus = battery > 0 ? $"{statusStr} ({battery:0.0}°C)" : statusStr;
 Services.MemoryMetrics mem = guard.GetMemoryMetrics();
-LiveMemoryStatus = $"{mem.UsedMb:0} MB used / {mem.AvailableMb:0} MB free (Total: {mem.TotalMb:0} MB)";
+string pressureTag = guard.MemoryPressure > Services.MemoryPressureLevel.Fine
+? $" · Pressure: {guard.MemoryPressure}"
+: string.Empty;
+LiveMemoryStatus = $"{mem.UsedMb:0} MB used / {mem.AvailableMb:0} MB free (Total: {mem.TotalMb:0} MB){pressureTag}";
+double cacheMb = (Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleHost>()?.GetGameCacheSizeBytes() ?? 0) / (1024.0 * 1024.0);
+LiveCacheStatus = string.Create(CultureInfo.InvariantCulture, $"{cacheMb:0.0} MB cached");
 double totalMb = Skua.Flash.Ruffle.NetMeter.TotalMb;
 long now = System.Diagnostics.Stopwatch.GetTimestamp();
 double seconds = _lastDataMb < 0 ? 0 : (now - _lastDataAt) / (double)System.Diagnostics.Stopwatch.Frequency;
@@ -236,6 +260,34 @@ string rate = kbPerSecond >= 1024
 : kbPerSecond.ToString("0", CultureInfo.InvariantCulture) + " KB/s";
 LiveDataStatus = string.Create(CultureInfo.InvariantCulture,
 $"{rate} now · {Skua.Flash.Ruffle.NetMeter.LastMinuteMb:0.0} MB last minute · {totalMb:0.0} MB since start");
+RefreshHibernationStatus();
+}
+private void RefreshHibernationStatus()
+{
+HibernationStatus = Platform.HibernationGuard.StatusSummary();
+HibernationActionVisible = Platform.HibernationGuard.IsSupported;
+}
+[RelayCommand]
+private void OpenHibernationSettings() => Platform.HibernationGuard.OpenSettings();
+[RelayCommand]
+private void ClearGameCache()
+{
+try
+{
+Skua.Flash.Ruffle.RuffleHost? host = Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleHost>();
+long beforeBytes = host?.GetGameCacheSizeBytes() ?? 0;
+int removed = host?.ClearGameCache() ?? 0;
+Controls.GameView.ClearCache();
+double clearedMb = beforeBytes / (1024.0 * 1024.0);
+CacheActionFeedback = removed > 0
+? string.Create(CultureInfo.InvariantCulture, $"Cleared {removed} files ({clearedMb:0.0} MB) + WebView cache")
+: "Cleared WebView cache";
+RefreshTelemetry();
+}
+catch (Exception ex)
+{
+CacheActionFeedback = $"Clear cache failed: {ex.Message}";
+}
 }
 [RelayCommand]
 private void ApplyPreset(string preset)
@@ -283,6 +335,7 @@ _prefs.Edit()!
 .PutBoolean("gfx.auto", AutoSmooth)!
 .PutBoolean("gfx.heat", HeatWarnings)!
 .PutBoolean("gfx.smooth", SmoothMotion)!
+.PutBoolean("gfx.allowPortrait", AllowPortrait)!
 .Apply();
 Apply();
 }

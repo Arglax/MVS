@@ -11,7 +11,7 @@
     <ApplicationId>com.arglax.movibeskua</ApplicationId>
     <ApplicationTitle>MoVibeSkua</ApplicationTitle>
     <ApplicationVersion>20</ApplicationVersion>
-    <ApplicationDisplayVersion>1.0.8.2</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>2.0.0</ApplicationDisplayVersion>
     <RuntimeIdentifiers Condition="'$(Configuration)' == 'Release'">android-arm64</RuntimeIdentifiers>
     <RuntimeIdentifiers Condition="'$(Configuration)' != 'Release'">android-arm64;android-x64</RuntimeIdentifiers>
     <AndroidPackageFormat>apk</AndroidPackageFormat>

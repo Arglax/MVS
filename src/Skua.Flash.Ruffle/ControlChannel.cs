@@ -23,6 +23,8 @@ public event Action? Connected;
 public event Action? Disconnected;
 public event Action<string>? PageLog;
 public event Action? KeyboardRequested;
+public event Action<bool>? KeyboardStateChanged;
+public bool IsVirtualKeyboardOpen { get; private set; }
 public bool IsConnected => _socket?.State == WebSocketState.Open;
 public TimeSpan CallTimeout { get; set; } = TimeSpan.FromSeconds(15);
 internal async Task RunAsync(WebSocket socket, CancellationToken ct)
@@ -57,6 +59,7 @@ finally
 {
 if (Interlocked.CompareExchange(ref _socket, null, socket) == socket)
 {
+IsVirtualKeyboardOpen = false;
 FailPending();
 Disconnected?.Invoke();
 }
@@ -92,7 +95,14 @@ Trace.WriteLine($"[Ruffle] {line}");
 PageLog?.Invoke(line);
 break;
 case "keyboard":
+IsVirtualKeyboardOpen = true;
 KeyboardRequested?.Invoke();
+KeyboardStateChanged?.Invoke(true);
+break;
+case "keyboardState":
+bool open = root.TryGetProperty("open", out JsonElement openEl) && openEl.ValueKind == JsonValueKind.True;
+IsVirtualKeyboardOpen = open;
+KeyboardStateChanged?.Invoke(open);
 break;
 }
 }

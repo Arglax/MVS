@@ -102,7 +102,7 @@ RunState.Start(FeatureInUse, () => Usage.UsageTracker.CurrentScreen.ToString());
 if (Platform.Army.IsFirst)
 CollectExitRecords();
 CrashPrompt.WhenReady();
-if (Platform.Army.IsFirst)
+if (Platform.Army.IsFirst && !Platform.ScheduledLoginRunner.IsScheduledLaunch)
 AppUpdates.CheckWhenReady();
 await Task.Delay(TimeSpan.FromSeconds(15));
 await UploadDecidedAsync();

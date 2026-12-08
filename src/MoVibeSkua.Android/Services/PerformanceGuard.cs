@@ -8,12 +8,22 @@ using Android.Content;
 using Android.OS;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using CommunityToolkit.Mvvm.Messaging;
 using MoVibeSkua.Android.ViewModels;
 using MoVibeSkua.Android.Views;
 using Skua.Core.Interfaces;
+using Skua.Core.Messaging;
+using Skua.Core.Models;
 using Skua.Flash.Ruffle;
 using Trace = System.Diagnostics.Trace;
 namespace MoVibeSkua.Android.Services;
+public enum MemoryPressureLevel
+{
+Fine = 0,
+Tight = 1,
+Full = 2,
+Shed = 3
+}
 public enum HardwareAlertSeverity
 {
 Info,
@@ -61,6 +71,15 @@ private double _currentHeadroom = -1;
 private double _currentBatteryTemp = -1;
 private bool _isThermalThrottled;
 private int _isTrimMemoryRunning;
+private MemoryPressureLevel _memoryPressure = MemoryPressureLevel.Fine;
+private DateTime _memoryHoldUntilUtc = DateTime.MinValue;
+private DateTime _lastGcUtc = DateTime.MinValue;
+private DateTime _lastMemoryAlertUtc = DateTime.MinValue;
+private bool _isPowerSaveMode;
+private bool _isIdleBackground;
+private PowerSaveReceiver? _powerSaveReceiver;
+private CancellationTokenSource? _mapShedCts;
+private bool _messengerRegistered;
 public event Action<HardwareAlertInfo>? HardwareAlertTriggered;
 public event Action<int>? TargetFpsChanged;
 public event Action? MemoryPressurePurged;
@@ -124,6 +143,9 @@ public double CurrentHeadroom => _currentHeadroom;
 public double CurrentBatteryTemp => _currentBatteryTemp;
 public bool IsThermalThrottled => _isThermalThrottled;
 public bool IsDynamicThrottled => _isDynamicThrottled;
+public MemoryPressureLevel MemoryPressure => _memoryPressure;
+public bool IsPowerSaveMode => _isPowerSaveMode;
+public bool IsIdleBackground => _isIdleBackground;
 public static bool PacingDisabled { get; private set; }
 public void Initialize(Context context)
 {
@@ -145,6 +167,30 @@ _activityManager = context.GetSystemService(Context.ActivityService) as Activity
 _mainHandler = new Handler(Looper.MainLooper!);
 LoadPreferences();
 SyncSettingsService();
+_isPowerSaveMode = _powerManager?.IsPowerSaveMode ?? false;
+if (_powerSaveReceiver is null)
+{
+try
+{
+Context app = context.ApplicationContext ?? context;
+_powerSaveReceiver = new PowerSaveReceiver(this);
+IntentFilter psFilter = new(PowerManager.ActionPowerSaveModeChanged);
+if (OperatingSystem.IsAndroidVersionAtLeast(33))
+app.RegisterReceiver(_powerSaveReceiver, psFilter, ReceiverFlags.NotExported);
+else
+app.RegisterReceiver(_powerSaveReceiver, psFilter);
+}
+catch (Exception ex)
+{
+Trace.WriteLine($"[PerfGuard] PowerSaveReceiver registration failed: {ex.Message}");
+}
+}
+if (!_messengerRegistered)
+{
+_messengerRegistered = true;
+StrongReferenceMessenger.Default.Register<PerformanceGuard, MapChangedMessage, int>(
+this, (int)MessageChannels.GameEvents, (r, _) => r.OnMapChanged());
+}
 if (_powerManager is not null && OperatingSystem.IsAndroidVersionAtLeast(29))
 {
 try
@@ -199,11 +245,44 @@ private int ComputeEffectiveTargetFps()
 {
 if (!_enablePerformanceGuard)
 return 0;
+if (_isIdleBackground)
+return 6;
+int fps;
 if (_isThermalThrottled)
+fps = 30;
+else if (_isDynamicThrottled && _dynamicPacedFps > 0)
+fps = _dynamicPacedFps;
+else
+fps = _targetFps;
+if (_isPowerSaveMode && (fps == 0 || fps > 30))
 return 30;
-if (_isDynamicThrottled && _dynamicPacedFps > 0)
-return _dynamicPacedFps;
-return _targetFps;
+return fps;
+}
+public void UpdateIdleBackground()
+{
+bool scriptRunning = false;
+try { scriptRunning = Ioc.Default.GetService<IScriptManager>()?.ScriptRunning == true; } catch { }
+bool next = _enablePerformanceGuard
+&& Platform.BotControl.InBackground
+&& !Platform.BotControl.BotOnly
+&& !Platform.Headless.Active
+&& !Platform.FollowerSaver.Active
+&& !scriptRunning;
+if (next == _isIdleBackground)
+return;
+_isIdleBackground = next;
+Trace.WriteLine($"[PerfGuard] Idle background FPS mode: {(next ? "ON (6 FPS)" : "OFF")}");
+ApplyFramePacing();
+}
+public void SyncPageState()
+{
+try
+{
+RuffleFlashUtil? util = Ioc.Default.GetService<RuffleFlashUtil>();
+util?.PostCommand($"{{\"t\":\"powerSave\",\"on\":{(_isPowerSaveMode ? "true" : "false")}}}");
+util?.PostCommand($"{{\"t\":\"memoryPressure\",\"level\":{(int)_memoryPressure}}}");
+}
+catch { }
 }
 public static void NotifyFrameDropStrain() => Instance.HandleFrameDropStrain();
 public static void NotifyFrameStrain() => Instance.RecordFrameStrain();
@@ -284,6 +363,8 @@ Material.Icons.MaterialIconKind.Speedometer,
 }
 _currentBatteryTemp = ReadBatteryCelsius();
 EvaluateThermalThrottle();
+UpdateIdleBackground();
+PollPowerSaveAndMemory();
 }
 catch (Exception ex)
 {
@@ -328,7 +409,7 @@ if (_enablePerformanceGuard && _autoThrottleOnOverheat && !_isThermalThrottled)
 {
 _isThermalThrottled = true;
 ApplyFramePacing();
-Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand("{\"t\":\"botOnly\",\"v\":false}");
+Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand("{\"t\":\"powerSave\",\"on\":true}");
 if (_showHardwareAlerts)
 {
 PostAlert(new HardwareAlertInfo(
@@ -357,6 +438,7 @@ if (_isThermalThrottled)
 {
 _isThermalThrottled = false;
 Trace.WriteLine($"[PerfGuard] Thermal pressure subsided ({battery:0.0}°C). Restoring normal pace.");
+Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand($"{{\"t\":\"powerSave\",\"on\":{(_isPowerSaveMode ? "true" : "false")}}}");
 ApplyFramePacing();
 if (_showHardwareAlerts)
 {
@@ -369,29 +451,127 @@ Material.Icons.MaterialIconKind.ThermometerCheck,
 }
 }
 }
-public static void OnTrimMemory(TrimMemory level) => Instance.HandleTrimMemory(level);
-public void HandleTrimMemory(TrimMemory level)
+private void PollPowerSaveAndMemory()
 {
-Trace.WriteLine($"[PerfGuard] OnTrimMemory received: {level} ({(int)level})");
-bool isPressure = level is TrimMemory.RunningLow or TrimMemory.RunningCritical
-or TrimMemory.Moderate or TrimMemory.Complete;
-if (isPressure)
-{
-if (Interlocked.CompareExchange(ref _isTrimMemoryRunning, 1, 0) != 0)
+bool powerSave = _powerManager?.IsPowerSaveMode ?? _isPowerSaveMode;
+if (powerSave != _isPowerSaveMode)
+OnPowerSaveModeChanged(powerSave);
+if (_activityManager is null)
 return;
-Task.Run(async () =>
+try
+{
+ActivityManager.MemoryInfo info = new();
+_activityManager.GetMemoryInfo(info);
+if (info.LowMemory)
+{
+RaiseMemoryPressure(MemoryPressureLevel.Shed, "LowMemory");
+}
+else if (info.Threshold > 0 && info.AvailMem < (long)(info.Threshold * 1.5))
+{
+RaiseMemoryPressure(MemoryPressureLevel.Full, "LowAvailMem");
+}
+else if (_memoryPressure > MemoryPressureLevel.Fine
+&& DateTime.UtcNow >= _memoryHoldUntilUtc
+&& (info.Threshold <= 0 || info.AvailMem >= info.Threshold * 2))
+{
+_memoryPressure = (MemoryPressureLevel)((int)_memoryPressure - 1);
+_memoryHoldUntilUtc = _memoryPressure > MemoryPressureLevel.Fine
+? DateTime.UtcNow.AddSeconds(10)
+: DateTime.MinValue;
+Trace.WriteLine($"[PerfGuard] Memory pressure eased to {_memoryPressure}");
+Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand($"{{\"t\":\"memoryPressure\",\"level\":{(int)_memoryPressure}}}");
+}
+}
+catch { }
+}
+private void OnPowerSaveModeChanged(bool enabled)
+{
+if (enabled == _isPowerSaveMode)
+return;
+_isPowerSaveMode = enabled;
+Trace.WriteLine($"[PerfGuard] Battery Saver {(enabled ? "ON" : "OFF")}");
+Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand($"{{\"t\":\"powerSave\",\"on\":{(enabled ? "true" : "false")}}}");
+global::Android.App.Activity? activity = MainActivity.Current;
+activity?.RunOnUiThread(() => PerformanceMode.RefreshActive(activity));
+ApplyFramePacing();
+}
+private void OnMapChanged()
+{
+CancellationTokenSource nextCts = new();
+CancellationTokenSource? prev = Interlocked.Exchange(ref _mapShedCts, nextCts);
+try { prev?.Cancel(); prev?.Dispose(); } catch { }
+CancellationToken ct = nextCts.Token;
+_ = Task.Run(async () =>
 {
 try
 {
-Trace.WriteLine($"[PerfGuard] Purging transient caches and running targeted async GC under memory pressure: {level}");
+await Task.Delay(900, ct).ConfigureAwait(false);
+RuffleFlashUtil? util = Ioc.Default.GetService<RuffleFlashUtil>();
+util?.TrimCaches();
+util?.PostCommand("{\"t\":\"mapShed\"}");
+bool tight = _memoryPressure >= MemoryPressureLevel.Tight;
+if (!tight && _activityManager is not null)
+{
+ActivityManager.MemoryInfo info = new();
+_activityManager.GetMemoryInfo(info);
+tight = info.LowMemory || (info.Threshold > 0 && info.AvailMem < info.Threshold * 2);
+}
+if (tight && (DateTime.UtcNow - _lastGcUtc).TotalSeconds >= 8)
+{
+_lastGcUtc = DateTime.UtcNow;
+GC.Collect(1, GCCollectionMode.Optimized, blocking: false);
+}
+}
+catch (global::System.OperationCanceledException) { }
+catch (Exception ex)
+{
+Trace.WriteLine($"[PerfGuard] Map shed error: {ex.Message}");
+}
+});
+}
+public static void OnTrimMemory(TrimMemory level) => Instance.HandleTrimMemory(level);
+public static void OnLowMemory() => Instance.RaiseMemoryPressure(MemoryPressureLevel.Shed, "OnLowMemory");
+public void HandleTrimMemory(TrimMemory level)
+{
+Trace.WriteLine($"[PerfGuard] OnTrimMemory received: {level} ({(int)level})");
+MemoryPressureLevel? mapped = level switch
+{
+TrimMemory.RunningModerate or TrimMemory.Background => MemoryPressureLevel.Tight,
+TrimMemory.RunningLow or TrimMemory.Moderate => MemoryPressureLevel.Full,
+TrimMemory.RunningCritical or TrimMemory.Complete => MemoryPressureLevel.Shed,
+_ => null
+};
+if (mapped is { } incoming)
+RaiseMemoryPressure(incoming, level.ToString());
+}
+public void RaiseMemoryPressure(MemoryPressureLevel incoming, string source)
+{
+DateTime now = DateTime.UtcNow;
+_memoryHoldUntilUtc = now.AddSeconds(30);
+bool escalated = incoming > _memoryPressure;
+if (escalated)
+_memoryPressure = incoming;
+Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand($"{{\"t\":\"memoryPressure\",\"level\":{(int)_memoryPressure}}}");
+Ioc.Default.GetService<RuffleFlashUtil>()?.TrimCaches();
+if (_memoryPressure < MemoryPressureLevel.Full)
+return;
+if (Interlocked.CompareExchange(ref _isTrimMemoryRunning, 1, 0) != 0)
+return;
+bool aggressive = _memoryPressure == MemoryPressureLevel.Shed;
+_ = Task.Run(async () =>
+{
+try
+{
+Trace.WriteLine($"[PerfGuard] Memory pressure {_memoryPressure} ({source}): shedding caches & triggering async GC");
 if (MobileShellView.Instance is { } shell)
 {
-await Dispatcher.UIThread.InvokeAsync(() =>
-{
-shell.PurgeTransientViews();
-}, DispatcherPriority.Background);
+await Dispatcher.UIThread.InvokeAsync(shell.PurgeTransientViews, DispatcherPriority.Background);
 }
-GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+if ((DateTime.UtcNow - _lastGcUtc).TotalSeconds >= 8)
+{
+_lastGcUtc = DateTime.UtcNow;
+GC.Collect(aggressive ? 2 : 1, GCCollectionMode.Optimized, blocking: false);
+}
 }
 catch (Exception ex)
 {
@@ -402,16 +582,16 @@ finally
 Interlocked.Exchange(ref _isTrimMemoryRunning, 0);
 }
 MemoryPressurePurged?.Invoke();
-if (_showHardwareAlerts)
+if (_showHardwareAlerts && (escalated || (DateTime.UtcNow - _lastMemoryAlertUtc).TotalSeconds >= 30))
 {
+_lastMemoryAlertUtc = DateTime.UtcNow;
 PostAlert(new HardwareAlertInfo(
-$"Low memory. Freed some space.",
-HardwareAlertSeverity.Warning,
+$"Low Memory Pressure ({source}): Purged caches & freed RAM",
+aggressive ? HardwareAlertSeverity.Critical : HardwareAlertSeverity.Warning,
 Material.Icons.MaterialIconKind.Memory,
-"#D97706"));
+aggressive ? "#DC2626" : "#D97706"));
 }
 });
-}
 }
 public MemoryMetrics GetMemoryMetrics()
 {
@@ -504,6 +684,16 @@ public ThermalStatusListener(PerformanceGuard guard) => _guard = guard;
 public void OnThermalStatusChanged(ThermalStatus status)
 {
 _guard.OnThermalStatusChanged((int)status);
+}
+}
+private sealed class PowerSaveReceiver : BroadcastReceiver
+{
+private readonly PerformanceGuard _guard;
+public PowerSaveReceiver(PerformanceGuard guard) => _guard = guard;
+public override void OnReceive(Context? context, Intent? intent)
+{
+bool on = _guard._powerManager?.IsPowerSaveMode ?? false;
+_guard.OnPowerSaveModeChanged(on);
 }
 }
 }

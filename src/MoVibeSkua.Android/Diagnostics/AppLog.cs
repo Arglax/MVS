@@ -37,6 +37,19 @@ Trace.Listeners.Add(new AppLog());
 Trace.WriteLine($"[App] MVS {AppVersion()} on {(global::Android.OS.Build.Manufacturer)} {(global::Android.OS.Build.Model)}, Android {(global::Android.OS.Build.VERSION.Release)} (client {Platform.Army.Slot})");
 }
 public static void Add(string line) => Append(line);
+public static void Flush()
+{
+lock (Gate)
+{
+try
+{
+_writer?.Flush();
+}
+catch
+{
+}
+}
+}
 public override void Write(string? message)
 {
 if (!string.IsNullOrEmpty(message))

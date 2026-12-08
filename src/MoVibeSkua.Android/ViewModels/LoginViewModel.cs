@@ -35,6 +35,8 @@ _preferredServer = _server;
 _remember = _prefs?.GetBoolean("remember", true) ?? true;
 LoadAccounts();
 SeedLoginCredentials();
+RefreshScheduledLoginSummary();
+ScheduledLoginStore.Changed += () => Dispatcher.UIThread.Post(RefreshScheduledLoginSummary);
 Skua.Core.Scripts.ScriptOption.UserAutoReloginChanged = SetAutoReloginFromOptions;
 StrongReferenceMessenger.Default.Register<LoginViewModel, LoginMessage, int>(this, (int)MessageChannels.GameEvents, static (r, _) => r.SeedLoginCredentials());
 Streamer.Changed += _ => Dispatcher.UIThread.Post(OnStreamerChanged);
@@ -403,5 +405,29 @@ editor.PutString("user", Username);
 editor.Apply();
 if (Remember)
 StoreAccount(Username.Trim(), Password, Server);
+}
+[ObservableProperty]
+private string _scheduledLoginSummary = string.Empty;
+private void RefreshScheduledLoginSummary()
+{
+ScheduledLoginConfig cfg = ScheduledLoginStore.Load();
+if (cfg.Enabled)
+{
+(SavedAccount? acc, string srv) = ScheduledLoginStore.ResolveAccountAndServer(cfg);
+string who = acc?.Username ?? "No account selected";
+ScheduledLoginSummary = $"ON · Daily {cfg.Hour:00}:{cfg.Minute:00} · {who} ({srv})";
+}
+else
+{
+ScheduledLoginSummary = "Off · Daily AC gifting login (battleontown-69696)";
+}
+}
+[RelayCommand]
+private void OpenScheduledLogin()
+{
+ShellViewModel? shell = CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default.GetService<ShellViewModel>();
+ScheduledLoginViewModel? vm = CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default.GetService<ScheduledLoginViewModel>();
+if (shell is not null && vm is not null)
+shell.ShowPage("ScheduledLogin", "Scheduled Login", vm);
 }
 }

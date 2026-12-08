@@ -19,6 +19,8 @@ private static int _showing;
 public static bool IsShowing => Volatile.Read(ref _showing) == 1;
 public static void WhenReady()
 {
+if (Platform.ScheduledLoginRunner.IsScheduledLaunch)
+return;
 _ = Task.Run(async () =>
 {
 for (int i = 0; i < 120 && MobileShellView.Instance is null; i++)
@@ -75,7 +77,7 @@ if (answer)
 _ = Task.Run(() => ProblemReports.AnswerAsync());
 else
 ProblemReports.AskEnabled = false;
-}));
+}), allowBackDismiss: false);
 });
 });
 }

@@ -128,5 +128,5 @@
         place();
     }
     function close() { if (root) root.style.display = "none"; }
-    window.__gameOpts = { open, close, toggle: () => (root && root.style.display !== "none" ? close() : open()) };
+    window.__gameOpts = { open, close, back: () => { const up = !!root && root.style.display !== "none"; close(); return up; }, toggle: () => (root && root.style.display !== "none" ? close() : open()) };
 })();

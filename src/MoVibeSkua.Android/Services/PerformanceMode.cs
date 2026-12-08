@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using Android.App;
+using Android.Content;
+using Android.Hardware.Display;
 using Android.OS;
 using Android.Views;
 namespace MoVibeSkua.Android.Services;
@@ -9,20 +11,17 @@ public static class PerformanceMode
 public const double CoolDownAt = 47.0;
 public const double FullSpeedBelow = 45.0;
 private static bool _sustained;
+private static DisplayManager? _displayManager;
+private static DisplayListener? _displayListener;
+public static float CurrentDisplayRefreshRateHz { get; private set; }
 public static void Apply(Activity activity)
 {
-try
-{
-PreferHighestRefreshRate(activity);
-}
-catch (Exception ex)
-{
-System.Diagnostics.Trace.WriteLine($"[Perf] refresh rate: {ex.Message}");
-}
+RefreshActive(activity);
+RegisterDisplayListener(activity);
 try
 {
 if (OperatingSystem.IsAndroidVersionAtLeast(33)
-&& activity.GetSystemService(global::Android.Content.Context.GameService) is GameManager games)
+&& activity.GetSystemService(Context.GameService) is GameManager games)
 {
 games.SetGameState(new GameState(false, (int)GameStateMode.GameplayInterruptible));
 System.Diagnostics.Trace.WriteLine($"[Perf] game mode {games.GameMode}");
@@ -33,21 +32,50 @@ catch (Exception ex)
 System.Diagnostics.Trace.WriteLine($"[Perf] game state: {ex.Message}");
 }
 }
-public static void SetLowRefresh(Activity activity, bool low)
+public static void RefreshActive(Activity? activity)
 {
+if (activity is null)
+return;
 try
 {
-if (low)
-PreferRefreshRate(activity, lowest: true);
-else
-PreferHighestRefreshRate(activity);
+bool lowest = Platform.BotControl.BotOnly || PerformanceGuard.Instance.IsPowerSaveMode;
+PreferRefreshRate(activity, lowest);
 }
 catch (Exception ex)
 {
 System.Diagnostics.Trace.WriteLine($"[Perf] refresh rate: {ex.Message}");
 }
 }
-private static void PreferHighestRefreshRate(Activity activity) => PreferRefreshRate(activity, lowest: false);
+private static void RegisterDisplayListener(Activity activity)
+{
+if (_displayListener is not null)
+return;
+try
+{
+Context app = activity.ApplicationContext ?? activity;
+if (app.GetSystemService(Context.DisplayService) is DisplayManager dm)
+{
+_displayManager = dm;
+_displayListener = new DisplayListener();
+dm.RegisterDisplayListener(_displayListener, new Handler(Looper.MainLooper!));
+}
+}
+catch (Exception ex)
+{
+System.Diagnostics.Trace.WriteLine($"[Perf] display listener: {ex.Message}");
+}
+}
+public static void SetLowRefresh(Activity activity, bool low)
+{
+try
+{
+PreferRefreshRate(activity, lowest: low || PerformanceGuard.Instance.IsPowerSaveMode);
+}
+catch (Exception ex)
+{
+System.Diagnostics.Trace.WriteLine($"[Perf] refresh rate: {ex.Message}");
+}
+}
 private static void PreferRefreshRate(Activity activity, bool lowest)
 {
 Display? display = OperatingSystem.IsAndroidVersionAtLeast(30) ? activity.Display : activity.WindowManager?.DefaultDisplay;
@@ -55,6 +83,8 @@ Window? window = activity.Window;
 if (display is null || window is null)
 return;
 Display.Mode? current = display.GetMode();
+if (current is not null)
+CurrentDisplayRefreshRateHz = current.RefreshRate;
 Display.Mode? best = display.GetSupportedModes()?
 .Where(m => current is null || (m.PhysicalWidth == current.PhysicalWidth && m.PhysicalHeight == current.PhysicalHeight))
 .Where(m => !lowest || m.RefreshRate >= 59f)
@@ -62,11 +92,28 @@ Display.Mode? best = display.GetSupportedModes()?
 .FirstOrDefault();
 if (best is null)
 return;
+CurrentDisplayRefreshRateHz = best.RefreshRate;
 WindowManagerLayoutParams attrs = window.Attributes!;
 attrs.PreferredDisplayModeId = best.ModeId;
 attrs.PreferredRefreshRate = best.RefreshRate;
 window.Attributes = attrs;
 System.Diagnostics.Trace.WriteLine($"[Perf] display mode {best.ModeId}: {best.PhysicalWidth}x{best.PhysicalHeight} @ {best.RefreshRate:0} Hz");
+}
+private sealed class DisplayListener : Java.Lang.Object, DisplayManager.IDisplayListener
+{
+public void OnDisplayAdded(int displayId) { }
+public void OnDisplayChanged(int displayId)
+{
+Activity? activity = MainActivity.Current;
+if (activity is null)
+return;
+activity.RunOnUiThread(() =>
+{
+RefreshActive(activity);
+FramePacingController.Instance.ApplyWindowRefreshRate();
+});
+}
+public void OnDisplayRemoved(int displayId) { }
 }
 public static void OnTemperature(double batteryCelsius, int thermalStatus)
 {

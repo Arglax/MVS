@@ -2,8 +2,11 @@ using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Input;
+using MoVibeSkua.Android.Platform;
 using AE = MoVibeSkua.Android.Bot.AutoEnhance;
 namespace MoVibeSkua.Android.ViewModels;
 public sealed partial class BotOptionsViewModel : ObservableObject
@@ -18,6 +21,9 @@ foreach (string slot in AE.Slots)
 Rows.Add(new GearRowViewModel(slot, Refresh));
 LoadRows();
 AE.Read += LoadRows;
+RefreshBackgroundStatus();
+HibernationGuard.Changed += () => Dispatcher.UIThread.Post(RefreshBackgroundStatus);
+ScheduledLoginStore.Changed += () => Dispatcher.UIThread.Post(RefreshBackgroundStatus);
 }
 public object GameOptions { get; }
 public string[] UseCases => AE.UseCases;
@@ -94,6 +100,38 @@ IsBusy = true;
 LastResult = "Enhancing the ticked pieces...";
 await AE.RunAsync(beforeScript: false);
 IsBusy = false;
+}
+[ObservableProperty]
+private string _hibernationStatus = string.Empty;
+[ObservableProperty]
+private bool _hibernationActionVisible;
+[ObservableProperty]
+private string _scheduledLoginSummary = string.Empty;
+private void RefreshBackgroundStatus()
+{
+HibernationStatus = HibernationGuard.StatusSummary();
+HibernationActionVisible = HibernationGuard.IsSupported;
+ScheduledLoginConfig cfg = ScheduledLoginStore.Load();
+if (cfg.Enabled)
+{
+(SavedAccount? acc, string srv) = ScheduledLoginStore.ResolveAccountAndServer(cfg);
+string who = acc?.Username ?? "No saved account";
+ScheduledLoginSummary = $"ON · Daily {cfg.Hour:00}:{cfg.Minute:00} · {who} ({srv})";
+}
+else
+{
+ScheduledLoginSummary = "Off · Daily AC gifting Frogzard login";
+}
+}
+[RelayCommand]
+private void OpenHibernationSettings() => HibernationGuard.OpenSettings();
+[RelayCommand]
+private void OpenScheduledLogin()
+{
+ShellViewModel? shell = Ioc.Default.GetService<ShellViewModel>();
+ScheduledLoginViewModel? vm = Ioc.Default.GetService<ScheduledLoginViewModel>();
+if (shell is not null && vm is not null)
+shell.ShowPage("ScheduledLogin", "Scheduled Login", vm);
 }
 }
 public sealed partial class GearRowViewModel : ObservableObject

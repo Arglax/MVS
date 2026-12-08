@@ -16,6 +16,7 @@ using Avalonia.Layout;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using MoVibeSkua.Android.Controls;
 using MoVibeSkua.Android.ViewModels;
 namespace MoVibeSkua.Android.Views;
@@ -43,6 +44,8 @@ private TopLevel? _topLevel;
 private Thickness _safeArea;
 private double _keyboardHeight;
 private bool? _landscape;
+private double _lastFitW;
+private double _lastFitH;
 public MobileShellView()
 {
 InitializeComponent();
@@ -119,9 +122,47 @@ UpdateRailScale();
 }
 private void OnInputPaneChanged(object? sender, InputPaneStateEventArgs e)
 {
-_keyboardHeight = e.NewState == InputPaneState.Open ? e.EndRect.Height : 0;
+double h = e.NewState == InputPaneState.Open ? e.EndRect.Height : 0;
+if (h <= 0 && e.NewState == InputPaneState.Open)
+h = MainActivity.Current?.GetVisibleKeyboardHeightDip() ?? 0;
+_keyboardHeight = h;
 ApplyInsets();
 WatchKeyboard();
+}
+public void OnGameKeyboardStateChanged(bool open)
+{
+if (!Dispatcher.UIThread.CheckAccess())
+{
+Dispatcher.UIThread.Post(() => OnGameKeyboardStateChanged(open), DispatcherPriority.Background);
+return;
+}
+if (open)
+{
+DispatcherTimer.RunOnce(() =>
+{
+if (_keyboardHeight <= 0)
+{
+double fallback = MainActivity.Current?.GetVisibleKeyboardHeightDip() ?? 0;
+if (fallback > 0)
+{
+_keyboardHeight = fallback;
+ApplyInsets();
+WatchKeyboard();
+}
+}
+}, TimeSpan.FromMilliseconds(160));
+}
+else if (_keyboardHeight > 0 && _topLevel?.FocusManager?.GetFocusedElement() is not TextBox)
+{
+DispatcherTimer.RunOnce(() =>
+{
+if (_keyboardHeight > 0 && !KeyboardShowing())
+{
+_keyboardHeight = 0;
+ApplyInsets();
+}
+}, TimeSpan.FromMilliseconds(120));
+}
 }
 private DispatcherTimer? _keyboardWatch;
 private int _keyboardGone;
@@ -229,9 +270,33 @@ Root.ColumnDefinitions[2].Width = new GridLength(right, GridUnitType.Pixel);
 private void OnBackRequested(object? sender, RoutedEventArgs e)
 {
 e.Handled = true;
+bool gameKeyboardOpen = Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleHost>()?.Control.IsVirtualKeyboardOpen == true;
+bool pageKeyboardOpen = _topLevel?.FocusManager?.GetFocusedElement() is TextBox;
+if (_keyboardHeight > 0 || gameKeyboardOpen || pageKeyboardOpen || KeyboardShowing())
+{
+GameView.HideKeyboard();
+_topLevel?.FocusManager?.Focus(null);
+if (_keyboardHeight > 0)
+{
+_keyboardHeight = 0;
+ApplyInsets();
+}
+return;
+}
+if (Platform.Headless.Active)
+{
+Platform.Headless.Exit();
+return;
+}
 if (Platform.WebSheet.Open)
 {
 Platform.WebSheet.Close();
+return;
+}
+if (_openPopups.Count > 0)
+{
+foreach (Popup popup in _openPopups.ToList())
+popup.IsOpen = false;
 return;
 }
 if (DialogLayer.Children.Count > 0)
@@ -239,11 +304,13 @@ if (DialogLayer.Children.Count > 0)
 Control top = (Control)DialogLayer.Children[^1];
 if (_dismiss.TryGetValue(top, out Action? dismiss))
 dismiss();
+else
+Platform.Modal.TryDismissTop();
 return;
 }
 if (_vm?.HandleBack() == true)
 return;
-MainActivity.Current?.MoveTaskToBack(true);
+GameView.TryCloseOverlayThen(() => Dispatcher.UIThread.Post(Platform.AppShutdown.ConfirmAndExit));
 }
 private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
 {
@@ -476,6 +543,9 @@ Place(DialogLayer, 0, 0);
 Grid.SetRowSpan(DialogLayer, Math.Max(1, Root.RowDefinitions.Count));
 Grid.SetColumnSpan(DialogLayer, Math.Max(1, Root.ColumnDefinitions.Count));
 ApplySidebar();
+ApplyInsets();
+UpdateBodyLayout();
+Dispatcher.UIThread.Post(UpdateGameClip, DispatcherPriority.Background);
 }
 private void ApplyRailSource()
 {
@@ -563,8 +633,16 @@ if (width / height > GameAspect)
 width = height * GameAspect;
 else
 height = width / GameAspect;
-game.Width = Math.Floor(width);
-game.Height = Math.Floor(height);
+double w = Math.Floor(width);
+double h = Math.Floor(height);
+game.Width = w;
+game.Height = h;
+if (Math.Abs(w - _lastFitW) >= 2 || Math.Abs(h - _lastFitH) >= 2)
+{
+_lastFitW = w;
+_lastFitH = h;
+GameView.NudgeRedraw();
+}
 }
 private int _layouts;
 private DispatcherTimer? _uiDebugTimer;
@@ -632,7 +710,13 @@ if (focused is Control { IsEffectivelyVisible: false })
 kb = 0;
 bool pageTyping = kb > 0 && focused is TextBox;
 PageFrame.Margin = pageTyping ? new Thickness(0, 0, 0, kb) : default;
-double shift = kb > 0 && !pageTyping && _vm?.IsLoggedIn == true ? kb : 0;
+double shift = 0;
+if (kb > 0 && !pageTyping)
+{
+shift = _vm?.IsLoggedIn == true
+? kb
+: Math.Min(kb, Math.Max(0, GameFrame.Bounds.Height * 0.42));
+}
 GameFrame.Margin = shift > 0 ? new Thickness(0, -shift, 0, shift) : default;
 }
 private void RebuildGameView()
@@ -655,6 +739,7 @@ return true;
 Rect shown = new(game.Bounds.Width * _visibleLeft, 0, game.Bounds.Width * (_visibleFraction - _visibleLeft), game.Bounds.Height);
 return shown.Intersects(new Rect(origin, child.Bounds.Size));
 }
+public Control? TopDialog => DialogLayer.Children.Count > 0 ? DialogLayer.Children[^1] : null;
 public void PushDialog(Control dialog)
 {
 DialogLayer.Children.Add(dialog);

@@ -70,6 +70,16 @@ private void EnterHeadless()
 Usage.UsageTracker.Feature("supportHeadless");
 global::MoVibeSkua.Android.Platform.Headless.Enter();
 }
+[RelayCommand]
+private void OpenScheduledLogin()
+{
+ShellViewModel? shell = Ioc.Default.GetService<ShellViewModel>();
+ScheduledLoginViewModel? vm = Ioc.Default.GetService<ScheduledLoginViewModel>();
+if (shell is not null && vm is not null)
+shell.ShowPage("ScheduledLogin", "Scheduled Login", vm);
+}
+[RelayCommand]
+private void ExitApp() => Platform.AppShutdown.ConfirmAndExit();
 public const string InstaPayName = "";
 public const string InstaPayNumber = "";
 public bool HasInstaPay => InstaPayName.Length > 0 && InstaPayNumber.Length > 0;

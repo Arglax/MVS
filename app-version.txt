@@ -1,7 +1,7 @@
 # MVS version file, read by the app to offer updates and show notices.
-version: 1.0.8.2
+version: 2.0.0
 release_url: https://github.com/Arglax/MVS/releases/latest
-apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v1-0-8-2.apk
-notice_id: 2026-12-07-1.0.8.2
-notice_title: MVS 1.0.8.2
-notice_text: Fixed: Army "Run on all clients" putting accounts in different private rooms.
+apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v2-0-0.apk
+notice_id: 2026-12-08-2.0.0
+notice_title: MVS 2.0.0 (Major Update)
+notice_text: New: Daily Scheduled Login (AC Gifting), Pause-if-Unused Hibernation Guard, Back Exit Confirmation & Clean Shutdown, Portrait Mode toggle, Smart Load Failure & SWF Cache, 4-Tier Memory Pressure, Audio/Call Auto-Mute, and Touch/Keyboard QoL upgrades.

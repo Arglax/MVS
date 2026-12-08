@@ -1141,6 +1141,21 @@
             gate.me.at = gate.t.at = 0;
             poll();
             draw();
+        },
+        trimCache(aggressive) {
+            const dropMap = (obj, keep) => {
+                const keys = Object.keys(obj);
+                const drop = Math.max(0, keys.length - keep);
+                for (let i = 0; i < drop; i++) delete obj[keys[i]];
+            };
+            dropMap(icons, aggressive ? 0 : 80);
+            dropMap(wikiCache, aggressive ? 0 : 60);
+            if (aggressive) {
+                clauseCache.clear();
+                offSamples.clear();
+            }
+            const now = Date.now(), maxAge = aggressive ? 30000 : 120000;
+            for (const [k, v] of recasts) if (now - v.seen > maxAge) recasts.delete(k);
         }
     };
     const stats = window.__mvsAuraStats = { polls: 0, pollMs: 0, pollMax: 0, draws: 0, drawMs: 0, drawMax: 0, wait: POLL_MS, since: Date.now() };

@@ -67,6 +67,9 @@
     <DataTemplate DataType="mobileVm:ArmyViewModel">
       <mobileViews:ArmyView />
     </DataTemplate>
+    <DataTemplate DataType="mobileVm:ScheduledLoginViewModel">
+      <mobileViews:ScheduledLoginView />
+    </DataTemplate>
     <DataTemplate DataType="vms:BotWindowViewModel">
       <views:BotWindowView />
     </DataTemplate>

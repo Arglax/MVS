@@ -1,0 +1,127 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:MoVibeSkua.Android.ViewModels"
+             xmlns:v="clr-namespace:MoVibeSkua.Android.Views"
+             x:Class="MoVibeSkua.Android.Views.ScheduledLoginView"
+             x:DataType="vm:ScheduledLoginViewModel">
+    <ThemeVariantScope RequestedThemeVariant="Dark">
+        <Border Classes="aqw-page">
+            <v:InfoHost>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="10,8,10,16">
+                        <Border Classes="page-band" Margin="0,2,0,8"><TextBlock Text="SCHEDULED LOGIN" /></Border>
+                        <TextBlock Classes="page-text" Margin="0,0,0,8"
+                                   Text="Automatically wakes MVS once a day to log in, join battleontown-69696, and kill a low-HP Frogzard (&lt; 500 HP) for daily AC gifting eligibility." />
+                        <Border Classes="page-row">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Classes="page-name" Text="Enable daily Scheduled Login" />
+                                    <TextBlock Classes="page-sub" Text="Re-arms automatically every day and across device restarts." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled}" OnContent="" OffContent="" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Border Classes="page-band"><TextBlock Text="SCHEDULE &amp; ACCOUNT" /></Border>
+                        <Grid ColumnDefinitions="110,*" ColumnSpacing="8" Margin="0,0,0,8">
+                            <TextBlock Classes="page-text" VerticalAlignment="Center" Text="Daily time" />
+                            <TimePicker Grid.Column="1" MinWidth="0" HorizontalAlignment="Stretch"
+                                        ClockIdentifier="24HourClock" SelectedTime="{Binding ScheduledTime}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="110,*" ColumnSpacing="8" Margin="0,0,0,8" IsVisible="{Binding HasSavedAccounts}">
+                            <TextBlock Classes="page-text" VerticalAlignment="Center" Text="Account" />
+                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                                      ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}"
+                                      PlaceholderText="Choose saved account" />
+                        </Grid>
+                        <Border Classes="page-card" IsVisible="{Binding !HasSavedAccounts}" Margin="0,0,0,8">
+                            <StackPanel Spacing="6">
+                                <TextBlock Classes="page-name" Text="No saved account found" />
+                                <TextBlock Classes="page-sub" Text="Save your AQW account on the Accounts page first (stored encrypted in Android Keystore)." />
+                                <Button Classes="guide-jump" HorizontalAlignment="Stretch" Content="Open Accounts" Command="{Binding OpenAccountsCommand}" />
+                            </StackPanel>
+                        </Border>
+                        <Grid ColumnDefinitions="110,*" ColumnSpacing="8" Margin="0,0,0,8">
+                            <TextBlock Classes="page-text" VerticalAlignment="Center" Text="Server" />
+                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                                      ItemsSource="{Binding Servers}" SelectedItem="{Binding SelectedServer}"
+                                      PlaceholderText="Select server" />
+                        </Grid>
+                        <Border Classes="page-band"><TextBlock Text="CONDITIONS" /></Border>
+                        <Border Classes="page-row">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Classes="page-name" Text="Wi-Fi only" />
+                                    <TextBlock Classes="page-sub" Text="Skip scheduled runs when using mobile data." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding WifiOnly}" OnContent="" OffContent="" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Grid ColumnDefinitions="110,*" ColumnSpacing="8" Margin="0,8,0,6">
+                            <TextBlock Classes="page-text" VerticalAlignment="Center" Text="Min battery" />
+                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                                      ItemsSource="{Binding MinBatteryChoices}" SelectedItem="{Binding SelectedMinBattery}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ScheduledLoginViewModel+BatteryChoice">
+                                        <TextBlock Text="{Binding Label}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Grid>
+                        <Border Classes="page-band"><TextBlock Text="ANDROID READINESS" /></Border>
+                        <Border Classes="page-card" IsVisible="{Binding NeedsHibernationFix}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <StackPanel VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Classes="page-name" Text="Pause app activity if unused is ON" Foreground="#F7C948" />
+                                    <TextBlock Classes="page-sub" Text="Turn this off so Android won't hibernate MVS or drop Scheduled Login alarms." />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="guide-jump" Content="Disable" Command="{Binding FixHibernationCommand}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Border Classes="page-card" IsVisible="{Binding NeedsExactAlarmPermission}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <StackPanel VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Classes="page-name" Text="Exact alarm permission needed" Foreground="#F7C948" />
+                                    <TextBlock Classes="page-sub" Text="Grant Alarms &amp; reminders so daily runs fire on time instead of being delayed." />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="guide-jump" Content="Allow" Command="{Binding FixExactAlarmCommand}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Border Classes="page-card" IsVisible="{Binding NeedsBatteryUnrestricted}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <StackPanel VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Classes="page-name" Text="Battery optimization is restricting MVS" Foreground="#F7C948" />
+                                    <TextBlock Classes="page-sub" Text="Set Battery usage to Unrestricted so scheduled launches can wake MVS reliably." />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="guide-jump" Content="Fix" Command="{Binding FixBatteryOptimizationCommand}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Border Classes="page-row" BorderThickness="0">
+                            <StackPanel Spacing="2">
+                                <TextBlock Classes="page-name" Text="Hibernation status" />
+                                <TextBlock Classes="page-sub" Text="{Binding HibernationStatusText}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="page-band"><TextBlock Text="STATUS &amp; TEST" /></Border>
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4" Margin="0,0,0,10">
+                            <TextBlock Grid.Row="0" Classes="page-sub" Text="Next run" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Classes="page-sub" Foreground="#EAD9A8" Text="{Binding NextRunText}" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="1" Classes="page-sub" Text="Last run" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Classes="page-sub" Foreground="#EAD9A8" Text="{Binding LastRunTimeText}" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="2" Classes="page-sub" Text="Last result" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Classes="page-sub" Foreground="#EAD9A8" Text="{Binding LastRunStatusText}" TextWrapping="Wrap" />
+                        </Grid>
+                        <Border Classes="page-note" IsVisible="{Binding LiveStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <TextBlock Classes="page-text" Text="{Binding LiveStatusText}" />
+                        </Border>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,4,0,0">
+                            <Button Grid.Column="0" Classes="guide-action" HorizontalAlignment="Stretch" Content="Run Now"
+                                    IsEnabled="{Binding !IsRunning}" Command="{Binding RunNowCommand}" />
+                            <Button Grid.Column="1" Classes="guide-jump" Content="Cancel"
+                                    IsVisible="{Binding IsRunning}" Command="{Binding CancelRunCommand}" />
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </v:InfoHost>
+        </Border>
+    </ThemeVariantScope>
+</UserControl>

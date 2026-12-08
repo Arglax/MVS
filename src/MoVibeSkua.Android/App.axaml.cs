@@ -61,6 +61,12 @@ DataContext = Ioc.Default.GetRequiredService<ShellViewModel>()
 Trace.WriteLine("[Startup] starting game");
 StartGame();
 Trace.WriteLine("[Startup] game started");
+if (Army.IsFirst)
+{
+ScheduledLoginScheduler.EnsureArmed(global::Android.App.Application.Context);
+ScheduledLoginRunner.StartPendingIfAny();
+HibernationGuard.PromptIfNeededWhenReady();
+}
 return MainView;
 }
 private void ConfigureServices()
@@ -96,7 +102,8 @@ Quality = "high",
 MaxPixelRatio = ViewModels.GraphicsViewModel.StartupPixelRatio(),
 PreferredRenderer = "webgl",
 TouchListRowHeight = Platform.DeviceProfile.Current.IsPhone ? 60 : 0,
-EngineMemory = Diagnostics.SelfTest.EngineMemory() is { Length: > 0 } engineMemory ? engineMemory : "fork"
+EngineMemory = Diagnostics.SelfTest.EngineMemory() is { Length: > 0 } engineMemory ? engineMemory : "fork",
+CacheDirectory = System.IO.Path.Combine(global::Android.App.Application.Context.CacheDir!.AbsolutePath, "mvs-game-cache")
 }));
 services.AddSingleton<RuffleFlashUtil>();
 services.AddSingleton<IFlashUtil>(s => s.GetRequiredService<RuffleFlashUtil>());
@@ -105,6 +112,7 @@ services.AddSingleton(PerformanceGuard.Instance);
 services.AddSingleton<ViewModels.GraphicsViewModel>();
 services.AddSingleton<ShellViewModel>();
 services.AddSingleton<LoginViewModel>();
+services.AddSingleton<ViewModels.ScheduledLoginViewModel>();
 Skua.App.Avalonia.AppStartup.Services.AddSkuaMainAppViewModels(services);
 Skua.Core.Scripts.ScriptOption.StreamerName = ShellViewModel.StreamerName;
 Skua.Core.Scripts.ScriptOption.StreamerGuild = $"< {ShellViewModel.StreamerGuild} >";
@@ -140,9 +148,17 @@ flash.PageRequested -= GameView.Navigate;
 flash.PageRequested += GameView.Navigate;
 flash.Host.Control.KeyboardRequested -= GameView.ShowKeyboard;
 flash.Host.Control.KeyboardRequested += GameView.ShowKeyboard;
+flash.Host.Control.KeyboardStateChanged += open => Views.MobileShellView.Instance?.OnGameKeyboardStateChanged(open);
 flash.Host.Control.Connected -= ApplyGraphics;
 flash.Host.Control.Connected += ApplyGraphics;
-flash.Host.Control.Connected += () => PerformanceGuard.Instance.ApplyFramePacing();
+flash.Host.Control.Connected += () =>
+{
+PerformanceGuard.Instance.ApplyFramePacing();
+PerformanceGuard.Instance.SyncPageState();
+Services.AudioFocusWatcher.SyncToPage();
+};
+Services.SystemProxyWatcher.Start(global::Android.App.Application.Context, flash.Host);
+Services.AudioFocusWatcher.Start(global::Android.App.Application.Context);
 Ioc.Default.GetRequiredService<SkuaStartupHandler>().Execute();
 Trace.WriteLine("[Startup] initializing flash");
 flash.InitializeFlash();
@@ -209,7 +225,8 @@ Trace.WriteLine($"[Scripts] {getScripts.Total} scripts, {getScripts.Outdated} ou
 ISettingsService settings = Ioc.Default.GetRequiredService<ISettingsService>();
 IDialogService dialogs = Ioc.Default.GetRequiredService<IDialogService>();
 bool firstRun = getScripts.Missing > 0 && getScripts.Downloaded == 0;
-if ((firstRun || (settings.Get<bool>("CheckBotScriptsUpdates") && (getScripts.Missing > 0 || getScripts.Outdated > 0)))
+if (!ScheduledLoginRunner.IsScheduledLaunch
+&& (firstRun || (settings.Get<bool>("CheckBotScriptsUpdates") && (getScripts.Missing > 0 || getScripts.Outdated > 0)))
 && (settings.Get<bool>("AutoUpdateBotScripts")
 || dialogs.ShowMessageBox(firstRun
 ? "Download the community bot scripts now? (needed to run scripts)"

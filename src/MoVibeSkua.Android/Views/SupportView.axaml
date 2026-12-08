@@ -16,11 +16,17 @@
                                    Text="I don't make the scripts (got no more time and money), they're from the Skua, VibeSkua and Tato team (AUQW), so report script problems to them (and support them!) instead." />
                         <TextBlock Classes="page-name" HorizontalAlignment="Right" Text="Arglax" />
                         <Border Classes="page-band"><TextBlock Text="QUICK SETTINGS" /></Border>
-                        <UniformGrid Rows="1" Margin="-3,0">
+                        <UniformGrid Rows="1" Margin="-3,0,-3,6">
                             <Button Classes="guide-jump" Margin="3,0" HorizontalAlignment="Stretch" Content="Headless mode"
                                     Command="{Binding EnterHeadlessCommand}" />
                             <Button Classes="guide-jump" Margin="3,0" HorizontalAlignment="Stretch" Content="Graphics"
                                     Command="{Binding OpenGraphicsCommand}" />
+                        </UniformGrid>
+                        <UniformGrid Rows="1" Margin="-3,0">
+                            <Button Classes="guide-jump" Margin="3,0" HorizontalAlignment="Stretch" Content="Scheduled Login"
+                                    Command="{Binding OpenScheduledLoginCommand}" />
+                            <Button Classes="guide-action" Margin="3,0" HorizontalAlignment="Stretch" Content="Exit MVS"
+                                    Command="{Binding ExitAppCommand}" />
                         </UniformGrid>
                         <Border Classes="page-band"><TextBlock Text="WILL IT RUN WELL?" /></Border>
                         <Button Classes="guide-action" HorizontalAlignment="Stretch" Content="Check my phone"

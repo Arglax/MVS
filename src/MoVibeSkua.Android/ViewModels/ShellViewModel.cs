@@ -575,6 +575,17 @@ private void OpenBotGuide() => ShowPage("Bot Guide", "Bot tools guide", _botGuid
 private void OpenSupport() => ShowPage("Support", "Support MVS", _supportPage ??= new SupportViewModel(
 () => ShowPage("Graphics", "Graphics & Performance", Ioc.Default.GetRequiredService<GraphicsViewModel>()),
 () => ShowPage("Check", "Check my phone", new CheckPhoneViewModel())));
+private void OpenScheduledLogin()
+{
+IsMenuOpen = false;
+ShowPage("ScheduledLogin", "Scheduled Login", Ioc.Default.GetRequiredService<ScheduledLoginViewModel>());
+}
+[RelayCommand]
+private void ConfirmExit()
+{
+IsMenuOpen = false;
+Platform.AppShutdown.ConfirmAndExit();
+}
 partial void OnCurrentPageChanged(ShellPage? value)
 {
 foreach (RailAction action in LeftRail.Concat(RightRail).Concat(AllRail).Distinct().Where(a => a.PageKey is not null))
@@ -601,6 +612,7 @@ MenuGroups.Add(new ShellMenuGroup("Game", new[]
 new ShellMenuEntry("Bot tools guide", new RelayCommand(OpenBotGuide), "menuBotGuide"),
 new ShellMenuEntry("Open Bank", new RelayCommand(OpenBank), "menuBank"),
 new ShellMenuEntry("Graphics & Performance", new RelayCommand(() => ShowPage("Graphics", "Graphics & Performance", Ioc.Default.GetRequiredService<GraphicsViewModel>())), "menuGraphics"),
+new ShellMenuEntry("Scheduled Login (Daily AC)", new RelayCommand(OpenScheduledLogin), "menuOther"),
 new ShellMenuEntry("Game options", new RelayCommand(() => { IsMenuOpen = false; CloseAllPages(); Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleFlashUtil>()?.PostCommand("{\"t\":\"gameopts\"}"); }), "menuGameOptions"),
 new ShellMenuEntry("Quick actions & travel", new RelayCommand(() => { IsMenuOpen = false; OpenQuick(); }), "menuQuick"),
 new ShellMenuEntry("Headless mode (tap to wake)", new RelayCommand(() => { IsMenuOpen = false; CloseAllPages(); Platform.Headless.Enter(); }), "menuHeadless")
@@ -630,6 +642,10 @@ List<ShellMenuEntry> pluginEntries = new() { new ShellMenuEntry("Manage Plugins"
 foreach (IMainMenuItemViewModel plugin in MainMenu.Plugins.Where(p => p.Header != "View Plugins"))
 pluginEntries.Add(new ShellMenuEntry(plugin.Header, plugin.Command, "menuPlugin"));
 MenuGroups.Add(new ShellMenuGroup("Plugins", pluginEntries));
+MenuGroups.Add(new ShellMenuGroup("Session", new[]
+{
+new ShellMenuEntry("Exit MVS", ConfirmExitCommand, "menuOther")
+}));
 }
 private static readonly HashSet<string> DesktopOnlyEntries = new() { "HotKeys", "Interceptor" };
 private static readonly HashSet<string> DeveloperEntries = new() { "Console", "Spammer", "Logger" };

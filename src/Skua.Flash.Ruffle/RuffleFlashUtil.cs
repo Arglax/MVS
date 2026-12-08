@@ -365,6 +365,10 @@ public IFlashObject<T> CreateFlashObject<T>(string path)
 return new FlashObject<T>(Call<int>("lnkCreate", path), this);
 }
 public bool PostCommand(string json) => Host.Control.Post(json);
+public void TrimCaches()
+{
+_readCache.Clear();
+}
 public void Dispose()
 {
 Host.Control.ExternalCall -= OnExternalCall;

@@ -253,6 +253,24 @@ catch
 {
 }
 }
+public static void FlushForExit()
+{
+try
+{
+if (!_enabled || !_started)
+{
+Foreground.Stop((_, _) => { });
+return;
+}
+Foreground.Stop(ForegroundSink);
+FlushTime();
+Clock.Finish(Counters.AddRaw);
+Save();
+}
+catch
+{
+}
+}
 private static Signal ArmySize(int clients) => clients switch
 {
 <= 2 => Signal.ARMY_SIZE_2,

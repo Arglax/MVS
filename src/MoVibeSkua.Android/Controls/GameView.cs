@@ -15,6 +15,8 @@ using Avalonia.Android;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Platform;
+using CommunityToolkit.Mvvm.DependencyInjection;
+using Skua.Flash.Ruffle;
 namespace MoVibeSkua.Android.Controls;
 public class GameView : NativeControlHost
 {
@@ -23,6 +25,7 @@ private static string? _pendingUrl;
 private static string? _lastUrl;
 private static double _visibleFraction = 1;
 private static double _visibleLeft;
+private static long _lastRedrawTick;
 public static AWebView? WebView => Live();
 private static AWebView? Live()
 {
@@ -72,6 +75,8 @@ OnView(view => view.LoadUrl(url));
 }
 public static void SetCovered(bool covered)
 {
+if (covered)
+ReleaseKeys();
 OnView(view => view.Alpha = covered ? 0f : 1f);
 }
 public static void SetVisibleFraction(double fraction) => SetVisibleRange(_visibleLeft, fraction);
@@ -123,6 +128,45 @@ InputMethodManager? imm = view.Context?.GetSystemService(Context.InputMethodServ
 imm?.ShowSoftInput(view, 0);
 });
 }
+public static void HideKeyboard()
+{
+try
+{
+Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand("{\"t\":\"hideKeyboard\"}");
+}
+catch { }
+OnView(view =>
+{
+InputMethodManager? imm = view.Context?.GetSystemService(Context.InputMethodService) as InputMethodManager;
+if (view.WindowToken is not null)
+imm?.HideSoftInputFromWindow(view.WindowToken, HideSoftInputFlags.None);
+});
+}
+public static void ClearCache()
+{
+OnView(view => view.ClearCache(true));
+}
+public static void ReleaseKeys()
+{
+try
+{
+Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand("{\"t\":\"releaseKeys\"}");
+}
+catch { }
+}
+public static void NudgeRedraw()
+{
+long now = Environment.TickCount64;
+if (now - Interlocked.Read(ref _lastRedrawTick) < 120)
+return;
+Interlocked.Exchange(ref _lastRedrawTick, now);
+OnView(view => view.Invalidate());
+try
+{
+Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand("{\"t\":\"redraw\"}");
+}
+catch { }
+}
 public static void Resume()
 {
 OnView(view =>
@@ -130,6 +174,92 @@ OnView(view =>
 view.OnResume();
 view.ResumeTimers();
 });
+NudgeRedraw();
+}
+public static void TryCloseOverlayThen(Action onNotHandled)
+{
+try
+{
+AWebView? view = Live();
+if (view is null || view.Handle == IntPtr.Zero)
+{
+onNotHandled();
+return;
+}
+int done = 0;
+void Fallback()
+{
+if (Interlocked.Exchange(ref done, 1) == 0)
+onNotHandled();
+}
+new global::Android.OS.Handler(global::Android.OS.Looper.MainLooper!).PostDelayed(Fallback, 250);
+view.Post(() =>
+{
+try
+{
+if (view.Handle == IntPtr.Zero)
+{
+Fallback();
+return;
+}
+const string script = "(function(){try{if(window.__quick&&window.__quick.back())return '1';if(window.__gameOpts&&window.__gameOpts.back&&window.__gameOpts.back())return '1';if(window.MvsOverlays&&window.MvsOverlays.back&&window.MvsOverlays.back())return '1';}catch(e){}return '0';})();";
+view.EvaluateJavascript(script, new JsResultCallback(value =>
+{
+if (Interlocked.Exchange(ref done, 1) != 0)
+return;
+bool closed = value is not null && value.Contains('1', StringComparison.Ordinal);
+if (!closed)
+onNotHandled();
+}));
+}
+catch
+{
+Fallback();
+}
+});
+}
+catch
+{
+onNotHandled();
+}
+}
+public static void Shutdown()
+{
+try
+{
+AWebView? view = Live();
+_pendingUrl = null;
+_webView = null;
+if (view is null)
+return;
+void TearDown()
+{
+try
+{
+if (view.Handle == IntPtr.Zero)
+return;
+view.StopLoading();
+view.LoadUrl("about:blank");
+view.OnPause();
+view.PauseTimers();
+if (view.Parent is global::Android.Views.ViewGroup parent)
+parent.RemoveView(view);
+view.Destroy();
+}
+catch { }
+}
+if (global::Android.OS.Looper.MyLooper() == global::Android.OS.Looper.MainLooper)
+TearDown();
+else
+view.Post(TearDown);
+}
+catch { }
+}
+private sealed class JsResultCallback : Java.Lang.Object, IValueCallback
+{
+private readonly Action<string?> _callback;
+public JsResultCallback(Action<string?> callback) => _callback = callback;
+public void OnReceiveValue(Java.Lang.Object? value) => _callback(value?.ToString());
 }
 private static FrameLayoutHolder? _holder;
 private sealed class FrameLayoutHolder : global::Android.Widget.FrameLayout

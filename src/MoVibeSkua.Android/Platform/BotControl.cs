@@ -35,7 +35,10 @@ TakeSnapshot();
 AskForNotifications();
 }
 if (e.PropertyName is nameof(IScriptManager.ScriptRunning) or nameof(IScriptManager.ScriptPaused) or nameof(IScriptManager.LoadedScript))
+{
 Changed?.Invoke();
+Services.PerformanceGuard.Instance.UpdateIdleBackground();
+}
 };
 IFlashUtil flash = Ioc.Default.GetRequiredService<IFlashUtil>();
 flash.FlashCall += (function, args) =>
@@ -75,7 +78,10 @@ public static void SetInBackground(bool background)
 if (background == _inBackground)
 return;
 _inBackground = background;
+if (background)
+Controls.GameView.ReleaseKeys();
 Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand(background ? "{\"t\":\"background\",\"v\":true}" : "{\"t\":\"background\",\"v\":false}");
+Services.PerformanceGuard.Instance.UpdateIdleBackground();
 }
 private static (long Gold, long Exp, int Drops, int Kills, int Quests, int Deaths) _base;
 private static DateTime _runStarted = DateTime.UtcNow;
@@ -269,41 +275,8 @@ SetBotOnly(!BotOnly);
 break;
 case ActionClose:
 Usage.UsageTracker.Feature("notifClose");
-_ = Task.Run(async () =>
-{
-try
-{
-if (scripts.ScriptRunning)
-await scripts.StopScript().AsTask().WaitAsync(TimeSpan.FromSeconds(8));
-}
-catch (Exception ex)
-{
-Trace.WriteLine($"[BotControl] close: {ex.Message}");
-}
-Quit();
-});
+AppShutdown.ExitCleanly(preserveScheduledLogin: true);
 break;
 }
-}
-private static void Quit()
-{
-Context context = global::Android.App.Application.Context;
-try
-{
-foreach (int slot in Army.RunningClients(context).Keys)
-{
-if (slot > 1)
-KeepAliveService.Release(context, slot);
-}
-}
-catch
-{
-}
-new Handler(Looper.MainLooper!).PostDelayed(() =>
-{
-try { KeepAliveService.Stop(context); } catch { }
-try { MainActivity.Current?.FinishAndRemoveTask(); } catch { }
-new Handler(Looper.MainLooper!).PostDelayed(() => global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid()), 400);
-}, 1800);
 }
 }

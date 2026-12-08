@@ -705,6 +705,26 @@
         clearTimeout(turnInToastTimer);
         turnInToastTimer = setTimeout(() => t.remove(), 3500);
     }
+    function trimCache(maxKeep) {
+        const keepNames = new Set(drops.map(d => d && d.art).filter(Boolean));
+        const keys = Object.keys(dropArt);
+        if (maxKeep <= 0) {
+            for (const k of keys) if (!keepNames.has(k)) delete dropArt[k];
+            if (maxKeep < 0) for (const k of keys) delete dropArt[k];
+            return;
+        }
+        let extra = keys.length - maxKeep;
+        for (const k of keys) {
+            if (extra <= 0) break;
+            if (!keepNames.has(k)) { delete dropArt[k]; extra--; }
+        }
+    }
+    function back() {
+        if (turnInEl) { turnInAnswer("later"); return true; }
+        if (menuEl) { closeMenu(true); return true; }
+        if (dropsEl) { closeDrops(); return true; }
+        return false;
+    }
     window.MvsOverlays = {
         init(playerGetter) { getPlayer = playerGetter; },
         scriptStatus,
@@ -715,6 +735,8 @@
         turnInAsk,
         turnInToast,
         botOnly,
+        trimCache,
+        back,
         isBotOnly: () => botOnlyOn
     };
 })();

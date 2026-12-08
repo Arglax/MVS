@@ -3,6 +3,7 @@
     const STAGE_W = 960, STAGE_H = 550;
     const PX_PER_LINE = 10;
     const START_PX = 10;
+    const HOLD_PX = 8;
     const SCROLLERS = /^(LPF\w+|monsterDrops|MailWindow|KeybindsPanel|keybinds|cEntry|\w*ScrollPane|TextArea|List|TileList|DataGrid|TouchSlider|Chat2?|HouseMenu|ItemList|QuestLayout|qRewardPrev|mcOption|QFrameMC|sBar)$/;
     const GAME_SCROLLS = /^(LPF\w+|MailWindow|monsterDrops|keybinds|KeybindsPanel|mcOption|QFrameMC|OFrameMC|QTrackerMC|FactionsMC|cellMenu)$/;
     const BAG_STRIP = /^Sprite>Sprite>Sprite>LPFFrameInvAQ>/;
@@ -89,8 +90,11 @@
             return;
         }
         window.__mvsPressChain = "";
+        const rect = c.getBoundingClientRect();
+        const gt = gameTouchOn();
+        const inJoystickZone = gt && rect.width > 0 && ((e.clientX - rect.left) / rect.width) <= 0.36;
         swipe = { id: e.pointerId, c, x0: e.clientX, y0: e.clientY, lastY: e.clientY, mode: "pending", acc: 0, track: [],
-            gameTouch: gameTouchOn() };
+            gameTouch: gt, inJoystickZone };
     }, true);
     window.addEventListener("pointermove", e => {
         const s = swipe;
@@ -105,6 +109,9 @@
                 const gameOwns = !strip && s.gameTouch && typeof chain === "string" && chain.split(">").some(n => GAME_SCROLLS.test(n));
                 s.mode = !gameOwns && isScroller(chain) ? "scroll" : "pass";
                 s.lastY = s.y0;
+            } else if (window.__mvsHoldStill !== false && !s.inJoystickZone && e.isTrusted && Math.hypot(dx, dy) <= HOLD_PX) {
+                e.stopPropagation();
+                return;
             }
         }
         if (s.mode !== "scroll") return;
