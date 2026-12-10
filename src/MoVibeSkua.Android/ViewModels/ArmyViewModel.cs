@@ -47,6 +47,25 @@ private string _warning = string.Empty;
 private string _status = string.Empty;
 [ObservableProperty]
 private bool _canAdd = true;
+private bool _syncing;
+[ObservableProperty]
+private bool _animationsOff = ArmyGlobal.AnimationsOff == true;
+[ObservableProperty]
+private bool _sameGraphics = ArmyGlobal.IsOn;
+partial void OnAnimationsOffChanged(bool value)
+{
+if (_syncing) return;
+UsageTracker.Toggle("armyAnimationsOff", value);
+ArmyGlobal.SetAnimationsOff(value);
+}
+partial void OnSameGraphicsChanged(bool value)
+{
+if (_syncing) return;
+UsageTracker.Toggle("armySameGraphics", value);
+GraphicsViewModel? graphics = Ioc.Default.GetService<GraphicsViewModel>();
+if (graphics is not null)
+ArmyGlobal.SetSameForAll(value, graphics);
+}
 protected override void OnActivated()
 {
 Refresh();
@@ -608,6 +627,10 @@ RunDetail = lines.Count > 0 ? string.Join("\n", lines) : $"Started {ArmyRunAll.S
 }
 private void Refresh()
 {
+_syncing = true;
+AnimationsOff = ArmyGlobal.AnimationsOff == true;
+SameGraphics = ArmyGlobal.IsOn;
+_syncing = false;
 Dictionary<int, int> running = Army.RunningClients(Context);
 running[Army.Slot] = global::Android.OS.Process.MyPid();
 bool masked = _isStreamerMode();

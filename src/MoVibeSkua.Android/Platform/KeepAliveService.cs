@@ -96,10 +96,19 @@ return StartCommandResult.NotSticky;
 }
 CreateChannel();
 Notification notification = BuildNotification();
+try
+{
 if (OperatingSystem.IsAndroidVersionAtLeast(34))
 StartForeground(NotificationId, notification, ForegroundService.TypeSpecialUse);
 else
 StartForeground(NotificationId, notification);
+}
+catch (Exception ex) when (ex.GetType().Name is "ForegroundServiceStartNotAllowedException" or "ForegroundServiceTypeNotAllowedException" or "SecurityException")
+{
+System.Diagnostics.Trace.WriteLine($"[KeepAlive] foreground start refused: {ex.Message}");
+StopSelf(startId);
+return StartCommandResult.NotSticky;
+}
 AcquireLocks();
 if (!IsRunning)
 {

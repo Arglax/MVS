@@ -34,7 +34,11 @@ _map = map;
 _pinned = LoadPinned();
 StopAutoAsyncCommand = new AsyncRelayCommand(StopAutoAsync);
 StrongReferenceMessenger.Default.Register<AutoViewModel, MapChangedMessage, int>(this, (int)MessageChannels.GameEvents,
-(r, _) => r.RefreshMonstersSoon());
+(r, _) =>
+{
+r.RefreshMonstersSoon();
+r.SyncEquippedClassSoon();
+});
 ClassRatings.FocusChanged += OnRatingFocusChanged;
 }
 private void RefreshMonstersSoon()
@@ -43,6 +47,14 @@ _ = Task.Run(async () =>
 {
 await Task.Delay(1500);
 global::Avalonia.Threading.Dispatcher.UIThread.Post(() => RefreshMonstersCommand.Execute(null));
+});
+}
+private void SyncEquippedClassSoon()
+{
+_ = Task.Run(async () =>
+{
+await Task.Delay(2500);
+global::Avalonia.Threading.Dispatcher.UIThread.Post(() => SyncEquippedClassCommand.Execute(null));
 });
 }
 private void OnRatingFocusChanged(string focus)
@@ -87,8 +99,13 @@ catch
 return null;
 }
 });
-if (string.IsNullOrWhiteSpace(equipped) || string.Equals(equipped, _selectedClassString, StringComparison.Ordinal))
+if (string.IsNullOrWhiteSpace(equipped))
 return;
+if (string.Equals(equipped, _selectedClassString, StringComparison.Ordinal))
+{
+RefreshModes(keepMode: true);
+return;
+}
 _syncingEquipped = true;
 try
 {
@@ -106,7 +123,9 @@ await LoadSelectedClassMode();
 }
 public string ModeHelp => SelectedClassModeString switch
 {
-null or "" => "Mode: Auto uses your equipped class. Classes with skill sets offer modes here.",
+null or "" => _selectedClassString is null
+? "Mode: Auto uses your equipped class. Classes with skill sets offer modes here."
+: $"{_selectedClassString} has no skill sets, so Auto uses the generic skill order. Add modes for it in Skills.",
 "Base" => "Base: the class's normal skill order. Good for most fights.",
 "Atk" => "Atk: most damage, little defence. Bosses that don't hit hard.",
 "Def" => "Def: survival first. Monsters that hit hard or long fights.",
@@ -114,6 +133,7 @@ null or "" => "Mode: Auto uses your equipped class. Classes with skill sets offe
 "Solo" => "Solo: damage plus self-heal and damage reduction. Bosses alone.",
 "Supp" => "Supp: buffs and heals for the team. Groups and ultras.",
 "Dodge" => "Dodge: dodge and evasion skills first. Heavy single hits.",
+"Ultra" => "Ultra: the skill order for ultra bosses.",
 _ => $"{SelectedClassModeString}: a custom skill set from Skills."
 };
 private static string[] PreferredModes(string useCase) => useCase switch
@@ -210,6 +230,62 @@ return new ClassEntry(g.First().Name, g.Any(i => i.Upgrade), false, ClassRatings
 }
 [ObservableProperty]
 private List<string> _currentClassModeStrings = new();
+partial void OnCurrentClassModeStringsChanged(List<string> value)
+{
+OnPropertyChanged(nameof(HasModes));
+OnPropertyChanged(nameof(ModePlaceholder));
+OnPropertyChanged(nameof(ModeHelp));
+}
+public bool HasModes => CurrentClassModeStrings.Count > 0;
+public string ModePlaceholder => _selectedClassString is null ? "Equip a class first"
+: HasModes ? "Select Mode..."
+: "No modes (generic)";
+private void RefreshModes(bool keepMode)
+{
+string? className = _selectedClassString;
+string? previous = SelectedClassModeString;
+List<ClassUseMode> useModes = new();
+List<string> modes = new();
+if (className is not null)
+{
+foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
+{
+if (string.Equals(skill.ClassName, className, StringComparison.OrdinalIgnoreCase))
+useModes.Add(skill.ClassUseMode);
+}
+foreach (KeyValuePair<string, List<string>> entry in _advancedSkills.GetAvailableClassModes())
+{
+if (string.Equals(entry.Key, className, StringComparison.OrdinalIgnoreCase))
+{
+modes = entry.Value.OrderBy(x => x).ToList();
+break;
+}
+}
+}
+CurrentClassModes = useModes;
+OnPropertyChanged(nameof(CurrentClassModes));
+if (!modes.SequenceEqual(CurrentClassModeStrings))
+CurrentClassModeStrings = modes;
+OnPropertyChanged(nameof(ModePlaceholder));
+OnPropertyChanged(nameof(ModeHelp));
+if (modes.Count == 0)
+{
+SelectedClassMode = useModes.Count > 0 ? useModes[0] : null;
+SelectedClassModeString = null;
+return;
+}
+if (keepMode && previous is not null && modes.Contains(previous))
+{
+if (SelectedClassModeString != previous)
+SelectedClassModeString = previous;
+else
+_ = LoadSelectedClassMode();
+return;
+}
+if (SelectedClassMode is null && useModes.Count > 0)
+SelectedClassMode = useModes[0];
+ApplyPreferredMode();
+}
 private readonly HashSet<string> _pinned;
 private static string PinnedFile => Path.Combine(ClientFileSources.SkuaDIR, "auto-pinned-classes.json");
 public string ClassSort
@@ -290,27 +366,7 @@ set
 {
 if (SetProperty(ref _selectedClassString, value) && value is not null)
 {
-CurrentClassModes = new();
-CurrentClassModeStrings = new List<string>();
-foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
-{
-if (skill.ClassName == _selectedClassString)
-CurrentClassModes.Add(skill.ClassUseMode);
-}
-Dictionary<string, List<string>> classModes = _advancedSkills.GetAvailableClassModes();
-if (classModes.TryGetValue(_selectedClassString, out List<string>? modes))
-{
-CurrentClassModeStrings = new List<string>(modes.OrderBy(x => x));
-}
-OnPropertyChanged(nameof(CurrentClassModes));
-if (CurrentClassModes.Count > 0)
-{
-SelectedClassMode = CurrentClassModes.First();
-}
-if (CurrentClassModeStrings.Count > 0)
-ApplyPreferredMode();
-else
-SelectedClassModeString = null;
+RefreshModes(keepMode: false);
 OnSelectedClassStringChanged(_selectedClassString);
 }
 }

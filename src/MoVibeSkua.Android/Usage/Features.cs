@@ -101,6 +101,8 @@ public static readonly string[] Uses =
 "loginCancel",
 "logout",
 "armyButler",
+"armyAnimationsOff",
+"armySameGraphics",
 "supportCoffee",
 "supportDiscord",
 "supportAuqwDiscord",

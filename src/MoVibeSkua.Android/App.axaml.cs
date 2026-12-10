@@ -42,6 +42,7 @@ ConfigureServices();
 Usage.UsageTracker.Start(global::Android.App.Application.Context);
 Diagnostics.ProblemReports.HookGame(Ioc.Default.GetRequiredService<Skua.Core.Interfaces.IFlashUtil>());
 Platform.FollowerSaver.Start();
+Platform.ArmyGlobal.Start();
 Skua.App.Avalonia.Services.ClassRatings.AttachToGame(Ioc.Default.GetRequiredService<Skua.Core.Interfaces.IFlashUtil>());
 }
 if (ApplicationLifetime is IActivityApplicationLifetime activity)

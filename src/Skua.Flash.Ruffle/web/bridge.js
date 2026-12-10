@@ -375,7 +375,7 @@
     function setTargetFps(fps) {
         fps = Math.max(0, Math.round(Number(fps) || 0));
         gov.targetRate = fps;
-        const rate = fps > 0 ? fps : 30;
+        const rate = fps > 0 ? fps : (gov.gameRate >= 10 ? gov.gameRate : 30);
         if (player) {
             try {
                 player.ruffle().callExternalInterface("setGameObject", "stage.frameRate", rate);

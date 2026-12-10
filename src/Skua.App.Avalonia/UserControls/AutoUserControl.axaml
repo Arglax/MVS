@@ -185,11 +185,13 @@
             </Flyout>
           </Button.Flyout>
         </Button>
-        <ComboBox Grid.Column="1"
+        <ComboBox x:Name="ModeBox"
+                  Grid.Column="1"
                   Height="34"
                   MinWidth="160"
                   HorizontalAlignment="Stretch"
-                  PlaceholderText="Select Mode..."
+                  IsEnabled="{Binding HasModes}"
+                  PlaceholderText="{Binding ModePlaceholder}"
                   ItemsSource="{Binding CurrentClassModeStrings}"
                   SelectedItem="{Binding SelectedClassModeString}" />
       </Grid>

@@ -29,9 +29,16 @@ public static MainActivity? Current { get; private set; }
 protected override void OnCreate(Bundle? savedInstanceState)
 {
 Current = this;
+try
+{
 Platform.AndroidBootstrap.Prepare(this);
 if (Platform.Army.IsFirst)
 Platform.ScheduledLoginRunner.HandleIntent(Intent, fromColdStart: true);
+}
+catch (Exception ex)
+{
+global::Android.Util.Log.Error("MoVibeSkua", "OnCreate setup failed: " + ex);
+}
 base.OnCreate(savedInstanceState);
 ApplyOrientation();
 HideFromScreenReaders();

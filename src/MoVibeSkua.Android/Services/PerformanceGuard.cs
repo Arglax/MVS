@@ -60,6 +60,7 @@ private ActivityManager? _activityManager;
 private Handler? _mainHandler;
 private bool _enablePerformanceGuard = true;
 private int _targetFps = 30;
+private bool _paceWritten;
 private bool _autoThrottleOnOverheat = true;
 private bool _showHardwareAlerts = true;
 private int _dynamicPacedFps;
@@ -631,8 +632,15 @@ if (effective <= 0)
 FramePacingController.Instance.ApplyWindowRefreshRate();
 FramePacingController.Instance.Stop();
 TargetFpsChanged?.Invoke(0);
+if (_paceWritten)
+{
+_paceWritten = false;
+try { Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand("{\"t\":\"targetFps\",\"fps\":0}"); }
+catch (Exception ex) { Trace.WriteLine($"[PerfGuard] restore frame rate error: {ex.Message}"); }
+}
 return;
 }
+_paceWritten = true;
 FramePacingController.Instance.Start();
 TargetFpsChanged?.Invoke(effective);
 FramePacingController.Instance.ApplyWindowRefreshRate();

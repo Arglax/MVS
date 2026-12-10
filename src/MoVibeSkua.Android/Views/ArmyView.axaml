@@ -112,6 +112,25 @@
                                         Command="{Binding CancelRunAllCommand}" />
                             </UniformGrid>
                         </StackPanel>
+                        <Border Classes="page-band"><TextBlock Text="ALL CLIENTS" /></Border>
+                        <Border Classes="page-row">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Classes="page-name" Text="Animations off" />
+                                    <TextBlock Classes="page-sub" TextWrapping="Wrap" Text="Monster, skill and weapon animations, in every client now and any that start later." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding AnimationsOff}" OnContent="" OffContent="" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Border Classes="page-row">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Classes="page-name" Text="Same graphics for all" />
+                                    <TextBlock Classes="page-sub" TextWrapping="Wrap" Text="Resolution, anti-aliasing, colors and FPS from the Graphics page follow to every client." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding SameGraphics}" OnContent="" OffContent="" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
                         <Border Classes="page-band"><TextBlock Text="CLIENTS" /></Border>
                         <ItemsControl ItemsSource="{Binding Clients}">
                             <ItemsControl.ItemTemplate>

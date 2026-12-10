@@ -437,7 +437,11 @@ _botLeft.Add(Managed("Scripts", Material.Icons.MaterialIconKind.ScriptText, "Scr
 _botLeft.Add(Page("Repo", Material.Icons.MaterialIconKind.Bookshelf, "Script Repo", () => ShowPage("Script Repo", "Script Repo", Ioc.Default.GetRequiredService<ScriptRepoViewModel>())));
 _botLeft.Add(Managed("Logs", Material.Icons.MaterialIconKind.BookOpenPageVariant, "Logs"));
 _botLeft.Add(Page("Army", Material.Icons.MaterialIconKind.AccountGroup, "Army", OpenArmy));
-_botRight.Add(Page("Auto", Material.Icons.MaterialIconKind.SwordCross, "Auto", () => ShowPage("Auto", "Auto Attack / Hunt", MainMenu.AutoViewModel)));
+_botRight.Add(Page("Auto", Material.Icons.MaterialIconKind.SwordCross, "Auto", () =>
+{
+MainMenu.AutoViewModel.SyncEquippedClassCommand.Execute(null);
+ShowPage("Auto", "Auto Attack / Hunt", MainMenu.AutoViewModel);
+}));
 _botRight.Add(Page("Jump", Material.Icons.MaterialIconKind.MapMarkerRadius, "Jump", OpenJump));
 _botRight.Add(Managed("Loader", Material.Icons.MaterialIconKind.TreasureChest, "Loader"));
 _botRight.Add(Managed("Grabber", Material.Icons.MaterialIconKind.ClipboardList, "Grabber"));
@@ -749,7 +753,10 @@ try
 {
 loggedIn = _bot.Player.LoggedIn;
 if (loggedIn && !_wasLoggedIn)
-_ = Task.Delay(4000).ContinueWith(_ => Ioc.Default.GetService<GraphicsViewModel>()?.Apply());
+{
+_ = Task.Delay(4000).ContinueWith(_ => Dispatcher.UIThread.Post(() => Ioc.Default.GetService<GraphicsViewModel>()?.Apply()));
+Platform.ArmyGlobal.OnLogin();
+}
 _wasLoggedIn = loggedIn;
 Platform.Streamer.Refresh();
 string realName = loggedIn ? _bot.Player.Username : string.Empty;

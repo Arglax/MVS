@@ -145,6 +145,7 @@ if (_loading) return;
 Usage.UsageTracker.Feature("gfxTargetFps");
 if (int.TryParse(value.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int fps))
 Services.PerformanceGuard.Instance.TargetFps = fps;
+Platform.ArmyGlobal.GraphicsChanged(this);
 RefreshTelemetry();
 }
 partial void OnAutoThrottleOnOverheatChanged(bool value)
@@ -338,9 +339,26 @@ _prefs.Edit()!
 .PutBoolean("gfx.allowPortrait", AllowPortrait)!
 .Apply();
 Apply();
+Platform.ArmyGlobal.GraphicsChanged(this);
+}
+public void ApplyGlobal(Platform.ArmyGlobal.Settings g)
+{
+_loading = true;
+if (g.Dpr is not null) Resolution = Find(Resolutions, g.Dpr);
+if (g.Quality is not null) AntiAlias = Find(AntiAliasing, g.Quality);
+if (g.Filter is not null) ColourStyle = Find(ColourStyles, g.Filter);
+if (g.TargetFps is { } fps)
+{
+TargetFps = Find(TargetFpsOptions, fps.ToString(CultureInfo.InvariantCulture));
+Services.PerformanceGuard.Instance.TargetFps = fps;
+}
+_loading = false;
+Changed();
 }
 public void Apply()
 {
+if (Resolution is null || AntiAlias is null || ColourStyle is null)
+return;
 string json = string.Create(CultureInfo.InvariantCulture,
 $"{{\"t\":\"graphics\",\"dpr\":{double.Parse(Resolution.Value, CultureInfo.InvariantCulture)},\"quality\":\"{AntiAlias.Value}\",\"filter\":\"{ColourStyle.Value}\",\"fps\":{B(ShowFps)},\"auto\":{B(AutoSmooth)},\"heat\":{B(HeatWarnings)},\"smooth\":{(SmoothMotion ? 60 : 0)},\"dev\":{B(Platform.DevMode.IsOn)}}}");
 Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleFlashUtil>()?.PostCommand(json);

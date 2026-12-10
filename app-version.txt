@@ -1,7 +1,7 @@
 # MVS version file, read by the app to offer updates and show notices.
-version: 2.0.0
+version: 2.1.1
 release_url: https://github.com/Arglax/MVS/releases/latest
-apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v2-0-0.apk
-notice_id: 2026-12-08-2.0.0
-notice_title: MVS 2.0.0
-notice_text: Major update: Daily Scheduled Login, Portrait Mode, smarter caching & memory management, cleaner Back/Exit handling, and mobile stability improvements.
+apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v2-1-1.apk
+notice_id: 2026-12-10-2.1.1
+notice_title: MVS 2.1.1
+notice_text: Auto page now lists the skill modes of your equipped class, Army gets Animations off and Same graphics for all clients, and Scripts can import a zip or several files at once.

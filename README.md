@@ -3,7 +3,7 @@
 **[VibeSkua](https://github.com/NinjaXz/VibeSkua) for Android.** The Skua bot client for AdventureQuest Worlds, running on a phone: the same scripts and the same tools, with no PC required.
 
 > [!IMPORTANT]
-> **Download size:** `MVS_v2-0-0.apk`, about 61 MB.
+> **Download size:** `MVS_v2-1-1.apk`, about 61 MB.
 >
 > **64-bit ARM phones only.** The APK is built for `arm64-v8a`. It does not install on 32-bit phones, x86 tablets, Chromebooks with Intel or AMD processors, or PC emulators.
 >
@@ -26,7 +26,7 @@
 
 ## Download and installation
 
-1. Download `MVS_v2-0-0.apk` from the [latest release](../../releases/latest).
+1. Download `MVS_v2-1-1.apk` from the [latest release](../../releases/latest).
 2. Open the file on your phone and allow "Install unknown apps" when Android asks.
 3. Launch **MoVibeSkua**. On first run the app offers to download the community scripts; accept, then open **Repo** and press **Start** on any script.
 
@@ -148,6 +148,7 @@ Every in-game change has its own switch in the game's **Options > Controls** (ro
 
 - **Repo.** Browse, search, download and update the full community script library.
 - **Scripts.** Load, start, pause and stop scripts, and edit their options before starting.
+- **Import packs.** Load accepts a `.zip` or several files at once, unpacks them into their own folder and asks whether you trust the source before keeping anything.
 - **Item dropdowns.** Script options that ask for an item name list the matching items you own.
 - **Compiled on the phone.** Scripts are compiled on the device and cached, so later starts are fast.
 - **CoreBots.** Per-account CoreBots options, and import of a `CBO_Storage` file copied from a PC.
@@ -163,6 +164,7 @@ Every in-game change has its own switch in the game's **Options > Controls** (ro
 <!-- SCREENSHOT OWED: Auto page and Loader / Grabber page. -->
 
 - **Auto.** Attack whatever is in the area, or Hunt chosen monsters across the map, with class stars to pick the best class.
+- **Class modes.** The Auto page follows the class equipped in the game and lists its skill modes (Base, Farm, Solo and others) to choose from.
 - **Loader.** Open any shop or quest from anywhere by its ID.
 - **Grabber.** Lists of shop items, quests and rewards, inventory, bank and the monsters on the map.
 - **Use Best Enhancement.** Reads your class, weapon, helm and cape, shows the recommended enhancement for Farming, Bossing or Ultra, and changes only the pieces you tick, now or before each script.
@@ -179,6 +181,7 @@ Every in-game change has its own switch in the game's **Options > Controls** (ro
 - **Automatic re-login** with a back-off when the login server stops answering.
 - **Army.** Several game clients on one phone, each with its own login. Only the client on screen draws the game; the others keep playing and botting silently.
 - **Switching.** Change clients from the Army page or from Android's recent-apps screen.
+- **All clients.** Two switches on the Army page apply to every client, running or started later: **Animations off** and **Same graphics for all**.
 - **Army scripts** sync through the shared MVS folder, as on PC.
 
 </details>

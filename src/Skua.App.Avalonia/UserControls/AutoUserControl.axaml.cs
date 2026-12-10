@@ -13,6 +13,7 @@ if (ClassPickerButton.Flyout is PopupFlyoutBase flyout)
 flyout.Opening += ClassFlyout_Opening;
 ClassList.SelectionChanged += ClassList_SelectionChanged;
 ClassSearchBox.AddHandler(PointerPressedEvent, (_, _) => ClassSearchBox.Focusable = true, RoutingStrategies.Tunnel);
+ModeBox.DropDownOpened += (_, _) => (DataContext as AutoViewModel)?.SyncEquippedClassCommand.Execute(null);
 AttachedToVisualTree += (_, _) =>
 {
 if (DataContext is not AutoViewModel vm)

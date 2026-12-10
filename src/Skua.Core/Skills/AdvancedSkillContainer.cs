@@ -257,6 +257,8 @@ if (options == null || !options.UseFunctionBasedSkills)
 _loadedFilePath = _userSkillsSetsPath;
 if (!File.Exists(_userSkillsSetsPath))
 _CopyDefaultSkills();
+if (File.Exists(_userSkillsSetsPath) && string.IsNullOrWhiteSpace(File.ReadAllText(_userSkillsSetsPath)))
+_CopyDefaultSkills();
 if (File.Exists(_userSkillsSetsPath))
 {
 string fileContent = ApplyCoreSkills(File.ReadAllText(_userSkillsSetsPath));
@@ -394,8 +396,15 @@ if (_jsonConfig == null)
 string jsonPath = Path.ChangeExtension(_userSkillsSetsPath, ".json");
 if (File.Exists(jsonPath))
 {
+try
+{
 string fileContent = File.ReadAllText(jsonPath);
+if (!string.IsNullOrWhiteSpace(fileContent))
 _jsonConfig = JsonSerializer.Deserialize<AdvancedSkillsConfigJson>(fileContent);
+}
+catch (JsonException)
+{
+}
 }
 }
 Dictionary<string, List<string>> result = new();
@@ -410,7 +419,7 @@ return result;
 }
 public AdvancedSkill? GetClassModeSkills(string className, string mode)
 {
-return _loadedSkills.FirstOrDefault(s => s.ClassName == className && s.ClassUseMode.ToString() == mode);
+return _loadedSkills.FirstOrDefault(s => string.Equals(s.ClassName, className, StringComparison.OrdinalIgnoreCase) && s.ClassUseMode.ToString() == mode);
 }
 public void ResetSkillsSets()
 {

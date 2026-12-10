@@ -93,7 +93,20 @@ return;
 string what = starting ? "could not start" : "stopped";
 string body;
 string[] buttons;
-if (verdict.Who == ScriptVerdicts.Who.Script)
+string? loaded = Ioc.Default.GetService<Skua.Core.Interfaces.IScriptManager>()?.LoadedScript;
+string sep = System.IO.Path.DirectorySeparatorChar.ToString();
+bool fromImport = loaded is not null && loaded.Contains(sep + "Imported" + sep, StringComparison.OrdinalIgnoreCase);
+bool missingType = verdict.Short.Contains("could not be found", StringComparison.OrdinalIgnoreCase)
+|| verdict.Short.Contains("does not exist in the current context", StringComparison.OrdinalIgnoreCase);
+if (verdict.Who == ScriptVerdicts.Who.Script && fromImport && missingType)
+{
+body = $"“{script}” {what} because it needs something that is not on this device.\n\n" +
+$"{verdict.Reason}\n{verdict.Short}\n\n" +
+"This script was imported and is probably one file of a pack. Import the whole pack as one zip " +
+"(Scripts → Load, choose the .zip) so its other files come along. “Copy details” copies what happened.";
+buttons = new[] { "Copy details", "OK" };
+}
+else if (verdict.Who == ScriptVerdicts.Who.Script)
 {
 body = $"“{script}” {what} because of a problem in the script itself, not in MVS.\n\n" +
 $"{verdict.Reason}\n{verdict.Short}\n\n" +
@@ -113,7 +126,7 @@ switch (result.Value)
 case 0:
 Ioc.Default.GetService<IClipboardService>()?.SetText(details);
 break;
-case 1:
+case 1 when !(fromImport && missingType):
 ViewModels.SupportViewModel.Open(verdict.Who == ScriptVerdicts.Who.Script ? ViewModels.SupportViewModel.AuqwDiscordUrl : ViewModels.SupportViewModel.DiscordUrl);
 break;
 }

@@ -12,6 +12,29 @@ public ScriptPathResolver(ICustomScriptService customScripts)
 {
 _customScripts = customScripts;
 }
+private static void AddImportedPackCandidates(List<string> candidates, string? ownerFile, string subPath)
+{
+if (string.IsNullOrWhiteSpace(ownerFile))
+return;
+string imported = Canonicalize(Path.Combine(ClientFileSources.SkuaDIR, "Imported")) + Path.DirectorySeparatorChar;
+string owner = Canonicalize(ownerFile);
+if (!owner.StartsWith(imported, StringComparison.OrdinalIgnoreCase))
+return;
+string rest = owner[imported.Length..];
+int slash = rest.IndexOf(Path.DirectorySeparatorChar);
+if (slash <= 0)
+return;
+string packRoot = Path.Combine(imported, rest[..slash]);
+string tail = subPath;
+while (true)
+{
+candidates.Add(Path.Combine(packRoot, tail));
+int next = tail.IndexOf(Path.DirectorySeparatorChar);
+if (next < 0)
+break;
+tail = tail[(next + 1)..];
+}
+}
 public ScriptPathResolution Resolve(string? ownerFile, string specifier)
 {
 if (string.IsNullOrWhiteSpace(specifier))
@@ -33,6 +56,7 @@ AddOwnerRelativeCandidate(candidates, ownerFile, normalizedSpecifier);
 else if (normalizedSpecifier.StartsWith($"Scripts{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
 {
 string subPath = normalizedSpecifier[("Scripts".Length + 1)..];
+AddImportedPackCandidates(candidates, ownerFile, subPath);
 candidates.Add(Path.Combine(_repositoryRoot, subPath));
 int firstSlash = subPath.IndexOf(Path.DirectorySeparatorChar);
 if (firstSlash > 0)
