@@ -207,9 +207,29 @@ catch
 return null;
 }
 }
+private const string DescriptionKey = "description";
+private const int MaxDescription = 1000;
+private const int MaxUserLog = 48000;
+private const string UserReportFeature = "userReport";
+public static string? SaveUserReport(string? description, string? state)
+{
+try
+{
+const string error = "Reported by the player from the Support page";
+string log = AppLog.ReportLog(30, MaxUserLog - 4000);
+if (!string.IsNullOrWhiteSpace(state))
+log += "\n--- phone and app when it was reported ---\n" + state.Trim();
+return SaveRaw("problem", "mvs", error, string.Empty, Signature("problem", null, error), DateTime.UtcNow, fatal: false,
+fps: null, wasmMb: null, feature: UserReportFeature, log: log, description: description, prompt: false);
+}
+catch
+{
+return null;
+}
+}
 private static string? SaveRaw(string kind, string category, string error, string stack, string signature, DateTime when, bool fatal,
 int? fps, int? wasmMb, string? feature, string? script = null, string? log = null, int? appMb = null, string? page = null,
-JsonObject? deadRun = null)
+JsonObject? deadRun = null, string? description = null, bool prompt = true)
 {
 try
 {
@@ -234,6 +254,8 @@ JsonObject report = new()
 ["context"] = ContextMap(page, feature, script, deadRun),
 ["scrubbed"] = false,
 };
+if (!string.IsNullOrWhiteSpace(description) && report["context"] is JsonObject savedContext)
+savedContext[DescriptionKey] = Cut(description.Trim(), MaxDescription);
 if (local || ask)
 report["full"] = FullPart(fatal, fps, wasmMb, log, appMb, deadRun);
 lock (FileGate)
@@ -245,7 +267,10 @@ Trace.WriteLine($"[Report] saved {kind}/{category} {id}: {Cut(error, 160)}");
 if (!local && !fatal)
 {
 if (ask)
+{
+if (prompt)
 RunNotifier.ShowWhenOnScreen(CrashPrompt.ShowPending);
+}
 else
 _ = Task.Run(UploadDecidedAsync);
 }
@@ -599,7 +624,7 @@ foreach ((string file, JsonObject report) in Files())
 if (Str(report, "state") != StateAsk)
 continue;
 string signature = Str(report, "signature");
-bool duplicate = (sent.TryGetValue(signature, out string? day) && day == today) || !seen.Add(signature);
+bool duplicate = !IsUserReport(report) && ((sent.TryGetValue(signature, out string? day) && day == today) || !seen.Add(signature));
 if (duplicate || kinds.Count >= room)
 {
 TryDelete(file);
@@ -624,6 +649,8 @@ File.WriteAllText(file, report.ToJsonString());
 }
 await UploadDecidedAsync();
 }
+private static bool IsUserReport(JsonObject report) =>
+report["context"] is JsonObject context && Str(context, "feature") == UserReportFeature;
 private static void DropWaiting()
 {
 foreach ((string file, JsonObject report) in Files().ToList())
@@ -671,7 +698,7 @@ int room = DailyLimit - sent.Values.Count(d => d == today);
 foreach ((string file, JsonObject report) in decided)
 {
 string signature = Str(report, "signature");
-bool duplicate = (sent.TryGetValue(signature, out string? day) && day == today) || !seen.Add(signature);
+bool duplicate = !IsUserReport(report) && ((sent.TryGetValue(signature, out string? day) && day == today) || !seen.Add(signature));
 if (duplicate || toSend.Count >= room)
 TryDelete(file);
 else
@@ -724,7 +751,7 @@ if (report["context"] is JsonObject saved)
 foreach ((string key, JsonNode? value) in saved.Take(12))
 {
 if (value?.GetValueKind() == JsonValueKind.String)
-context[key] = Cut(AppLog.Redact(value.GetValue<string>()), MaxContext);
+context[key] = Cut(AppLog.Redact(value.GetValue<string>()), key == DescriptionKey ? MaxDescription : MaxContext);
 }
 }
 fields["context"] = Usage.UsageSync.Value(context);
@@ -740,7 +767,9 @@ fields[key] = Usage.UsageSync.Value(value.DeepClone());
 if (extra["log"]?.GetValueKind() == JsonValueKind.String)
 {
 string log = AppLog.Redact(extra["log"]!.GetValue<string>());
-fields["log"] = S(log.Length > MaxLog ? "(older lines cut)\n" + log[^(MaxLog - 20)..] : log);
+bool byPlayer = context["feature"] is JsonValue used && used.TryGetValue(out string? usedName) && usedName == UserReportFeature;
+int max = byPlayer ? Math.Max(MaxLog, MaxUserLog) : MaxLog;
+fields["log"] = S(log.Length > max ? "(older lines cut)\n" + log[^(max - 20)..] : log);
 }
 }
 return fields;

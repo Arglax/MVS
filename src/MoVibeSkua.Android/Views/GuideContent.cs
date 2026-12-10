@@ -75,6 +75,19 @@ public static GuideDoc Game(GuideViewModel vm) => new GuideDoc("MVS Guide")
 .P("Open the game's *Options*, then *Controls*. Every row with a [tag|gold MVS tag] is one of ours. Tap a row to switch it, or tap *(?)* to see what it does.")
 .Bullets("*MVS UI* is the main switch: turn it off and you get the game exactly as it normally looks.")
 .Note("*Bigger UI* and *Long Dash* need a restart to take effect.")
+.Section("Auto-Turn In", "Auto-Turn In: quests hand themselves in")
+.P("MVS turns in a quest the moment you finish it, as many times as your items allow in one go.")
+.Steps(
+"Open the game's *Options*, then *Controls*.",
+"Switch *Auto-Turn In* {g|On}. It carries the [tag|gold MVS tag] and is off until you turn it on.",
+"Play as usual. Finished quests are turned in for you.")
+.P("When a quest lets you choose a reward, MVS asks once and remembers your answer for that quest:")
+.Bullets(
+"Tick one reward and tap *Always this one* to get it every time.",
+"Tick several and tap *Only these*: you get one each time, the ones you do not own yet first.",
+"*Get them all* takes every reward in turn, one each time.",
+"*Not now* asks again later. *Skip this quest* leaves that quest to you.")
+.Note("Nothing is turned in while a script runs. Scripts turn in their own quests.")
 .Section("Touch (MFUI)", "Playing with touch (MFUI)")
 .Steps(
 "Set AQW's [mobile|Mobile Controls] option to {g|On}.",
@@ -133,11 +146,30 @@ public static GuideDoc Game(GuideViewModel vm) => new GuideDoc("MVS Guide")
 .Bullets(
 "[auto|Auto smooth] lowers the graphics only while the game struggles.",
 "*Show game FPS* shows how smoothly the game runs. An [fps|FPS] of 30 or more is good.",
-"[headless|Headless mode] turns the picture off but keeps you logged in. Tap the crest once, then *Headless mode*.")
-.Section("Back button", "Back button")
+"[headless|Headless mode] turns the picture off but keeps you logged in. Tap the crest once, then *Headless mode*.",
+"*Free RAM / Boost* closes background apps to give MVS more memory. *Auto boost on return* does it each time you come back.",
+"*Allow portrait rotation* lets you turn the phone upright without loading the game again.")
+.Section("Problems", "Black screen, crash or stuck")
+.P("Let MVS try the usual fixes first:")
+.Steps(
+"Tap the *MVS crest* once to open *Support MVS*.",
+"Tap *AutoFix Problems*, then *Yes*.",
+"Wait for the game to load again, then log in.")
 .Bullets(
-"A page is open: *Back* closes it.",
-"Nothing is open: *Back* sends MVS to the background. You stay connected, and a running bot keeps going.")
+"AutoFix checks your connection, stops a running script, clears the game cache and loads the game again.",
+"It tells you what it found, like no internet or an old Android System WebView.",
+"Your accounts, scripts and settings stay.")
+.P("Still broken? Tell us:")
+.Steps(
+"On *Support MVS*, type what went wrong in the box.",
+"Tap *Report a problem*, then *Yes* to send it.")
+.Note("The report carries your words, MVS's own log and your phone's specs. Never your name, login or chat.")
+.Section("Back button", "Back and Exit")
+.Bullets(
+"Something is open: *Back* closes it. The keyboard, a menu or a page goes first.",
+"Nothing is open: *Back* asks *Exit MVS?*. *Exit* closes MVS completely and stops a running script.",
+"To keep a bot running, leave with the *Home* button instead. You stay connected.",
+"*Exit MVS* is also on *Support MVS*.")
 .Section("Bots", "Let MVS play for you")
 .P("MVS can run ready-made bots, called [script|scripts], that farm, quest and fight for you.")
 .Buttons(true, ("Open the bot tools guide", vm.OpenBotGuideCommand))
@@ -166,7 +198,7 @@ public static GuideDoc Bot(BotGuideViewModel vm) => new GuideDoc("Bot Tools")
 .Section("Scripts", "Scripts")
 .P("The script you loaded, its settings and its log.")
 .Bullets(
-"*Load Script* picks a script you already downloaded.",
+"*Load Script* picks a script you already downloaded. It also takes a .zip or several files at once, and asks if you trust where they came from.",
 "*Edit Script Options* changes its settings, like how many of an item to farm.",
 "{g|Start} at the bottom left runs it, and turns into {r|Stop}.",
 "*Logs* lists every step the bot took. If a script stops early, the reason is in the last lines.")
@@ -185,7 +217,9 @@ public static GuideDoc Bot(BotGuideViewModel vm) => new GuideDoc("Bot Tools")
 "Tap *Stop Automation* to end it.")
 .Bullets(
 "*Auto Attack* fights in the [cell|cell] you are in.",
-"*Auto Hunt* moves between cells to find monsters.")
+"*Auto Hunt* moves between cells to find monsters.",
+"The class box shows the class you have on. The box next to it picks how it fights: *Base*, *Farm*, *Solo* and others, depending on the class.")
+.Note("Changed class in the game? Open *Auto* again and the list follows.")
 .Section("Jump", "Jump")
 .P("Travel without walking, and keep the places you use often.")
 .Steps(
@@ -215,8 +249,22 @@ public static GuideDoc Bot(BotGuideViewModel vm) => new GuideDoc("Bot Tools")
 "Tap *Army*, then *Add client*.",
 "Log in on the new client with another account.",
 "Tap *Switch* to move between clients.")
-.Bullets("Only the client on screen draws the game. The others keep playing without a picture, and stay silent.")
+.Bullets(
+"Only the client on screen draws the game. The others keep playing without a picture, and stay silent.",
+"*Run on all clients* starts one army script on every account at once. Each client uses its own script options.",
+"*Animations off* turns off monster, skill and weapon animations in every client.",
+"*Same graphics for all* copies your *Graphics* settings to every client.")
 .Note("Every client needs a lot of memory. MVS warns you when the phone is running low.")
+.Section("Scheduled Login", "Scheduled Login")
+.P("MVS opens by itself once a day, logs in, and closes again. Handy for daily login rewards.")
+.Steps(
+"Tap *Menu*, then *Scheduled Login*.",
+"Switch it on and pick the time, the account and the server.",
+"Tap *Run Now* once to test it.")
+.Bullets(
+"*Wi-Fi only* and the battery limit skip a day when the phone is not ready.",
+"The page lists what Android still blocks, with a button to fix each one.")
+.Note("Android pauses apps you rarely open. Keep *Pause app activity if unused* off for MVS, or the schedule stops.")
 .Section("Butler", "Butler")
 .P("Makes your accounts follow each other and fight together.")
 .Steps(

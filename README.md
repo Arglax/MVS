@@ -3,7 +3,7 @@
 **[VibeSkua](https://github.com/NinjaXz/VibeSkua) for Android.** The Skua bot client for AdventureQuest Worlds, running on a phone: the same scripts and the same tools, with no PC required.
 
 > [!IMPORTANT]
-> **Download size:** `MVS_v2-1-1.apk`, about 61 MB.
+> **Download size:** `MVS_v2-2-0.apk`, about 61 MB.
 >
 > **64-bit ARM phones only.** The APK is built for `arm64-v8a`. It does not install on 32-bit phones, x86 tablets, Chromebooks with Intel or AMD processors, or PC emulators.
 >
@@ -26,7 +26,7 @@
 
 ## Download and installation
 
-1. Download `MVS_v2-1-1.apk` from the [latest release](../../releases/latest).
+1. Download `MVS_v2-2-0.apk` from the [latest release](../../releases/latest).
 2. Open the file on your phone and allow "Install unknown apps" when Android asks.
 3. Launch **MoVibeSkua**. On first run the app offers to download the community scripts; accept, then open **Repo** and press **Start** on any script.
 
@@ -37,6 +37,7 @@ Hold the phone sideways. The game fills the center of the screen and the control
 The side buttons start as the game's own menus in a larger size: **Quests, Temp Inventory, Map, Lore, Menu, House, Settings** on the left; **Bag, Drops, Bank, Rest, Char, Quick** and **Guide** on the right. The **MVS crest** at the bottom right:
 
 - **One tap** opens Support (Discord help, a note from the author, credits).
+- **AutoFix Problems.** One button on the Support page for a black screen or a game that will not load: it checks your connection and the game server, clears the game cache and loads the game again.
 - **Two quick taps** switch the side buttons to the bot tools below; two more switch back.
 
 | Left side | Right side |
@@ -238,6 +239,8 @@ Your game login is sent only to Artix Entertainment's servers. MVS has no accoun
 - **No** sends only the error and where it happened, with no install identifier and no device information.
 
 Both answers are scrubbed before sending to remove account and character names, logins, passwords, tokens, e-mail addresses and user file paths. To stop the question and all crash report uploads, turn off **Ask me about crash reports** on the **Support** page. Errors caused by a script itself stay on the phone and are never sent.
+
+**Report a problem** on the Support page sends a report you start yourself: what you wrote in the box, MVS's recent activity log and how the phone and app looked at that moment. It is scrubbed the same way, and nothing is sent until you tap Send report.
 
 **Never collected:** account names, logins, passwords, character or guild names, chat, script contents, IP address or location.
 

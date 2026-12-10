@@ -127,12 +127,96 @@ OnPropertyChanged();
 }
 [ObservableProperty]
 private string _reportButtonText = "Report a problem";
+[ObservableProperty]
+private string _reportDescription = string.Empty;
+[ObservableProperty]
+private bool _reportBusy;
 [RelayCommand]
-private void ReportProblem()
+private async System.Threading.Tasks.Task ReportProblem()
 {
+if (ReportBusy)
+return;
+string description = (ReportDescription ?? string.Empty).Trim();
 Usage.UsageTracker.Feature("supportReportProblem");
-Diagnostics.ProblemReports.Save("problem", "mvs", null, "Reported by the player from the Support page", null, fatal: false, feature: "userReport");
-ReportButtonText = "Thanks! Choose Yes or No to send it.";
+bool send = Views.FriendlyPrompt.Ask(new Views.FriendlyPrompt.Content
+{
+Title = "Send your report?",
+Subtitle = "Thanks for helping make MVS better",
+QuoteLabel = "You wrote",
+Quote = description.Length > 0 ? description : null,
+Intro = description.Length > 0 ? null : "Tip: write what went wrong in the box first. It makes the report far easier to act on.",
+Note = "Also sent: MVS's recent activity log, your phone model and country, and how the app and connection look right now. "
++ "Nothing personal: no names, logins or chat.",
+NoText = "Don't send",
+YesText = "Send report",
+});
+if (!send)
+{
+Usage.UsageTracker.Feature("supportReportCancelled");
+return;
+}
+ReportBusy = true;
+ReportButtonText = "Sending your report...";
+string? id = await System.Threading.Tasks.Task.Run(async () =>
+{
+string? state = null;
+try
+{
+state = await Diagnostics.StateSnapshot.TextAsync().ConfigureAwait(false);
+}
+catch
+{
+}
+string? saved = Diagnostics.ProblemReports.SaveUserReport(description, state);
+if (saved is not null)
+await Diagnostics.ProblemReports.AnswerAsync().ConfigureAwait(false);
+return saved;
+});
+ReportBusy = false;
+if (id is null)
+{
+ReportButtonText = "Could not save the report. Try again.";
+return;
+}
+ReportDescription = string.Empty;
+ReportButtonText = "Report sent. Thank you!";
+}
+[ObservableProperty]
+private string _autoFixButtonText = "AutoFix Problems";
+[ObservableProperty]
+private string _autoFixResult = string.Empty;
+[ObservableProperty]
+private bool _hasAutoFixResult;
+[RelayCommand]
+private async System.Threading.Tasks.Task RunAutoFix()
+{
+if (Diagnostics.AutoFix.Running)
+return;
+bool go = Views.FriendlyPrompt.Ask(new Views.FriendlyPrompt.Content
+{
+Title = "AutoFix Problems",
+Subtitle = "One tap for the usual game troubles",
+IsNew = true,
+Intro = "Game stuck on a black screen, not loading, or acting up? AutoFix will:",
+Bullets = new[]
+{
+"check your connection and the game server",
+"stop a running script",
+"clear the game cache",
+"load the game again",
+},
+Note = "You log in again after. Accounts, scripts and settings stay.",
+NoText = "Not now",
+YesText = "Run AutoFix",
+});
+if (!go)
+return;
+Usage.UsageTracker.Feature("supportAutoFix");
+AutoFixButtonText = "Fixing...";
+System.Collections.Generic.IReadOnlyList<string> lines = await System.Threading.Tasks.Task.Run(Diagnostics.AutoFix.RunAsync);
+AutoFixResult = string.Join("\n", lines);
+HasAutoFixResult = true;
+AutoFixButtonText = "AutoFix Problems";
 }
 public string VersionText => $"MVS {Diagnostics.AppLog.AppVersion()}" + (Platform.DevMode.IsOn ? " · developer mode" : "");
 private int _versionTaps;

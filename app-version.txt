@@ -1,7 +1,7 @@
 # MVS version file, read by the app to offer updates and show notices.
-version: 2.1.1
+version: 2.2.0
 release_url: https://github.com/Arglax/MVS/releases/latest
-apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v2-1-1.apk
-notice_id: 2026-12-10-2.1.1
-notice_title: MVS 2.1.1
-notice_text: Auto page now lists the skill modes of your equipped class, Army gets Animations off and Same graphics for all clients, and Scripts can import a zip or several files at once.
+apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v2-2-0.apk
+notice_id: 2026-12-10-2.2.0
+notice_title: MVS 2.2.0
+notice_text: New AutoFix Problems button on the Support page for black screens and games that will not load, reports can carry your own description, and a black screen after the game view reloads is fixed.

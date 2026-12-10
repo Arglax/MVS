@@ -40,6 +40,22 @@
                         </UniformGrid>
                         <v:InfoText Classes="page-sub" Margin="0,0,0,6"
                                     Markup="App problem: MVS Discord. Script problem: the [team|script team]." />
+                        <Button Classes="guide-action" HorizontalAlignment="Stretch" Command="{Binding RunAutoFixCommand}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+                                <TextBlock Text="{Binding AutoFixButtonText}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" />
+                                <Border Background="#C9A227" CornerRadius="8" Padding="8,1" VerticalAlignment="Center">
+                                    <TextBlock Text="NEW" FontSize="11" FontWeight="SemiBold" Foreground="#2A1A05" />
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Classes="page-sub" Margin="0,4,0,6" TextWrapping="Wrap"
+                                   Text="Black screen, game not loading or the game crashed? This tries the usual fixes and loads the game again." />
+                        <Border Classes="page-card" Margin="0,0,0,8" IsVisible="{Binding HasAutoFixResult}">
+                            <TextBlock Classes="page-text" Text="{Binding AutoFixResult}" TextWrapping="Wrap" />
+                        </Border>
+                        <TextBox Margin="0,0,0,6" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxLength="1000"
+                                 Watermark="What went wrong? What were you doing? (sent with the report)"
+                                 Text="{Binding ReportDescription}" IsEnabled="{Binding SendReports}" />
                         <Button Classes="guide-jump" HorizontalAlignment="Stretch" Command="{Binding ReportProblemCommand}"
                                 IsEnabled="{Binding SendReports}">
                             <TextBlock Text="{Binding ReportButtonText}" TextWrapping="Wrap" TextAlignment="Center" />

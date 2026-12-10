@@ -62,6 +62,33 @@ catch (ObjectDisposedException)
 }
 protected override AutomationPeer OnCreateAutomationPeer() => new ControlAutomationPeer(this);
 public static string? LoadReason { get; set; }
+public static void Restart(string reason)
+{
+Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+{
+try
+{
+AWebView? view = _webView;
+string? url = _lastUrl;
+if (view is { Handle: not 0 })
+{
+url ??= view.Url;
+if (view.Parent is global::Android.Views.ViewGroup parent)
+parent.RemoveView(view);
+view.Destroy();
+}
+_webView = null;
+_pendingUrl = url;
+LoadReason = reason;
+Trace.WriteLine("[GameView] game view restart asked: " + reason);
+GameViewRecovery.RequestRebuild();
+}
+catch (Exception ex)
+{
+Trace.WriteLine("[GameView] restart failed: " + ex.Message);
+}
+});
+}
 public static void Navigate(string url)
 {
 LoadReason ??= "game page requested";
@@ -320,7 +347,11 @@ try
 if (ParkOnDestroy && MainActivity.Current is { } activity)
 Park(activity);
 else if (_holder is { Handle: not 0 } holder && holder.Parent is global::Android.Views.ViewGroup parent && !ReferenceEquals(parent, _park))
+{
+if (control is AndroidViewControlHandle { View: { } mine } && !ReferenceEquals(parent, mine))
+return;
 parent.RemoveView(holder);
+}
 }
 catch (Exception ex)
 {
