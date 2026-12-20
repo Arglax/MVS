@@ -1,0 +1,8 @@
+MoVibeSkua (MVS)
+Android port, touch interface and phone features by Arglax.
+
+Built on the work of the Skua, VibeSkua and Tato (AUQW) teams, and on Ruffle.
+See README.md for the full credits.
+
+This notice must stay in every copy and every build of MVS.
+The build checks for it (see MoVibeSkua.Android.csproj, target CheckAttribution).

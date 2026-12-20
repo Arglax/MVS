@@ -1,267 +1,251 @@
-# MoVibeSkua (MVS)
+# MoVibeSkua (MVS): AQW on Android, Skua for your phone
 
-**[VibeSkua](https://github.com/NinjaXz/VibeSkua) for Android.** The Skua bot client for AdventureQuest Worlds, running on a phone: the same scripts and the same tools, with no PC required.
+**MVS is a free way to play AdventureQuest Worlds (AQW) on your Android phone, with the Skua bot built in.** The buttons are big and easy to tap, and the game keeps its own look. You can also run scripts (ready-made bots) without a PC.
 
-> [!IMPORTANT]
-> **Download size:** `MVS_v2-2-0.apk`, about 61 MB.
->
-> **64-bit ARM phones only.** The APK is built for `arm64-v8a`. It does not install on 32-bit phones, x86 tablets, Chromebooks with Intel or AMD processors, or PC emulators.
->
-> | | Minimum | Recommended |
-> | :--- | :--- | :--- |
-> | **Android** | 8.0 | 12 or newer |
-> | **Processor** | 64-bit ARM (arm64-v8a) | Upper mid-range or flagship chipset from 2022 or newer |
-> | **Memory (RAM)** | 4 GB (one client) | 8 GB or more; allow about 1 GB per additional Army client |
-> | **Free storage** | 500 MB (app, scripts and cached game files) | 1 GB |
-> | **Other** | Up-to-date Android System WebView, internet connection | Stable Wi-Fi or mobile data |
->
-> Reference device: Poco X6 Pro (Dimensity 8300-Ultra), where the game holds its 30 fps design target in busy maps.
+> Vibe coded, like the project it ports.
 
-> [!NOTE]
-> **A message from Arglax**
->
-> 1. If you are iffy with your data even if it's anonymous, it's fine, skip the app. It's made for personal use anyways.
->
-> 2. Bot responsibly. It doesn't even hurt the game anymore at this point, given the bad design of their farmable items and stuff. Just don't get in the way of people who are *normally* farming manually. They deserve to pick and endure their own suffering and challenges, but they don't deserve to be teleported at the middle of the screen.
+Latest version: **2.4.0**. See [RELEASE_NOTES.md](RELEASE_NOTES.md). Download the AQW Android APK (the app file) from [Releases](../../releases).
 
-## Download and installation
+## What is MVS?
 
-1. Download `MVS_v2-2-0.apk` from the [latest release](../../releases/latest).
-2. Open the file on your phone and allow "Install unknown apps" when Android asks.
-3. Launch **MoVibeSkua**. On first run the app offers to download the community scripts; accept, then open **Repo** and press **Start** on any script.
+MoVibeSkua (MVS) is AQW on Android with the Skua bot tools, made for phones by Arglax. It is based on VibeSkua, a Skua bot for AdventureQuest Worlds. It makes the game's windows bigger so they are easy to use with your fingers, and it adds the bot tools PC players use: a script library, auto attack, playing with several accounts at once, and a script queue. It is free. You do not need a PC or root. You install it like any other app.
 
-## Using the app
-
-Hold the phone sideways. The game fills the center of the screen and the controls sit on both edges.
-
-The side buttons start as the game's own menus in a larger size: **Quests, Temp Inventory, Map, Lore, Menu, House, Settings** on the left; **Bag, Drops, Bank, Rest, Char, Quick** and **Guide** on the right. The **MVS crest** at the bottom right:
-
-- **One tap** opens Support (Discord help, a note from the author, credits).
-- **AutoFix Problems.** One button on the Support page for a black screen or a game that will not load: it checks your connection and the game server, clears the game cache and loads the game again.
-- **Two quick taps** switch the side buttons to the bot tools below; two more switch back.
-
-| Left side | Right side |
-| :--- | :--- |
-| **Menu**: every Skua tool (options, bank, packets, plugins and more) | **Auto**: auto attack and hunt |
-| **Accounts**: saved logins, server choice, automatic re-login | **Jump**: move between cells and pads, saved spots |
-| **Scripts**: load, start, pause, edit options | **Loader / Grabber**: quests, shops, items |
-| **Repo**: browse and download community scripts | **Options**: game options (lag killer and others) |
-| **Logs**, **Army** | **Streamer**: hide your name, guild, gold and chat |
-| **Start / Stop**: run the loaded script | |
-
-**Background operation.** A notification keeps the bot running while the screen is off or another app is in use.
+---
 
 ## Features
 
-Every in-game change has its own switch in the game's **Options > Controls** (rows with the gold MVS tag).
+### Easy-to-tap game screens
 
-<details>
-<summary><b>Show all features</b> (select a group inside to see what it contains)</summary>
-<br>
+Hold your phone sideways. The game is in the middle and the buttons are on both sides. To turn any of these on or off, tap **Settings**, then **Advanced Options**. MVS options have a gold **MVS** tag and a **?** button that explains them.
 
-<details>
-<summary><b>Game screen and touch controls</b></summary>
+- **Big quest window**: easy-to-read quest list, items needed, and rewards. **Turn In** turns green when you are ready. **Abandon** is red.
+  - **Two tabs**: **Loaded** shows quest givers, **In Progress** shows the quests you started.
+  - **Pick several quests** with **Select**, then accept, abandon or turn them in together. **Turn In All** shows a progress bar.
+  - **Pin Quest** keeps your favorite quests in a **Pinned** list. Pins and the order you drag things into are saved.
+  - **Where to get it**: each needed item shows where it drops, in gray next to its name. Tap the small **i** to read about an item. Member-only rewards show the member badge.
+  - **Load by ID**: type quest numbers to open quests without walking to the quest giver.
+- **Big bag**: bigger search box and tabs. Slide the tabs with your finger. An **X** clears the search.
+- **Taller option rows**: easier to tap, with a search box on top.
+- **Bigger chat**: larger text. The keyboard only shows when you want to type.
+- **Floating buttons**: round shortcuts for **Chat**, **Guild** and **Loadouts**. Drag them anywhere.
+- **Potion beside your skills** and a **bigger gold count**, so both are easy to see and tap.
+- **One tap for the whole look**: tap the **MVS shield**, then **Use Arglax's settings** to turn everything on, or **Back to stock game UI** to turn it all off.
+- **Loadouts**: save five outfits (class, armor, helm, weapon, cape, potion). Tap **Equip** to swap.
+- **Quick Swap** (early version): change class or loadout in the middle of a boss fight. Find it under **Auto**.
+- **Quick panel**: big buttons for fighting, showing or hiding things, opening windows and traveling. Type a map name to go there.
+- **Help everywhere**: tap **?** on any MVS page. **Guide** explains the basics. A short What's New screen shows after each update.
 
-<!-- SCREENSHOT OWED: game screen with both side rails and the MVS crest (own character only, no other players' names). -->
+<details><summary>Screenshots: quest window</summary>
 
-- **Side buttons.** The game's menus as large buttons in the space beside the game. Two taps on the MVS crest swap them for the bot tools.
-- **Mobile Layout.** Skill buttons arranged around auto attack, drops and potion in the skill bar, larger portraits that can be resized or hidden.
-- **Dynamic Joystick.** The joystick appears wherever the thumb lands on the left side of the screen.
-- **Long Dash.** The mobile dash travels three times as far.
-- **Swipe scrolling** for the inventory, shops, quests, Settings and the chat, with flick scrolling.
-- **Big menus.** The small menus of portraits, other players, Char and Quests open as large buttons.
-- **Drops panel.** Drops wait in the skill bar and in the Drops panel (with Accept, Decline, Preview and Block) instead of appearing over the fight.
-- **Script window.** While a script runs, a small window over the game shows its name, run time and current step.
-- **Guides.** A game guide and a bot tools guide written in plain language.
-
-</details>
-
-<details>
-<summary><b>Inventory and class ratings</b></summary>
-
-<!-- SCREENSHOT OWED: inventory with class stars and the Sort chip (own character only). -->
-
-- **Touch inventory.** Taller rows with class ranks, enhancement names and boost cards.
-- **Gear sorting.** A Sort chip orders weapons, armor, helms and capes by damage type or boost.
-- **Class star ratings.** Each class shows 0 to 5 stars for a chosen use case (Farming, Solo, Bossing, Ultra, PvP), with the best classes listed first.
+![AQW quest window on Android in MoVibeSkua, sized for touch](docs/readme/img/quest-window.png)
+![Quest givers on the Loaded tab of the MVS quest window](docs/readme/img/quest-loaded-tab.png)
+![Picking several AQW quests at once in MVS](docs/readme/img/quest-multiselect.png)
+![Progress bar while MVS handles several quests](docs/readme/img/quest-progress.png)
+![Pinned quests in the MVS quest window, with item sources](docs/readme/img/quest-pinned.png)
+![Item Details popup in the MVS quest window](docs/readme/img/quest-item-details.png)
 
 </details>
 
-<details>
-<summary><b>Quick panel and travel</b></summary>
+<details><summary>Screenshots: bag, floating buttons, loadouts and quick panel</summary>
 
-<!-- SCREENSHOT OWED: Quick panel, Actions tab and Travel tab. -->
-
-- **Actions.** The game's own shortcut actions as buttons: users in the area, HP bars, hide players, monsters or the interface, friends, stats, target, rest and the chat keyboard.
-- **Travel.** Join a map without typing `/join`: common places, a map name box, and a travel log of the maps visited, kept on the phone.
-- **Floating button.** An optional button over the game that opens the panel.
-- Opened from **Quick** on the right side or from the crest menu.
-
-</details>
-
-<details>
-<summary><b>Jump and saved spots</b></summary>
-
-<!-- SCREENSHOT OWED: Jump page with the Saved Spots list and the Sort menu. -->
-
-- **Jump.** Move to any cell and pad of the current map.
-- **Saved spots.** **Save where I stand** keeps the map (with its private room), cell and pad; one tap returns there later.
-- **Sort.** Name A–Z, Map A–Z, Newest first or Oldest first.
-- **Edit.** Move spots up or down, rename or delete them.
-- The list is shared with Fast Travel, so both pages always show the same spots.
+![Big AQW bag with search and tabs on a phone](docs/readme/img/bag-controls.png)
+![Floating Chat, Guild and Loadouts buttons and the potion spot beside the skills](docs/readme/img/floating-icons.png)
+![Use Arglax's settings and Back to stock game UI buttons](docs/readme/img/mvs-look-buttons.png)
+![AQW gear loadouts on mobile, empty slots in MVS](docs/readme/img/loadouts-empty.png)
+![AQW gear loadouts on mobile, a saved preset in MVS](docs/readme/img/loadouts-saved.png)
+![Picking an AQW class for a loadout on Android](docs/readme/img/loadouts-class-picker.png)
+![MVS Quick panel with Fight, Show, Windows and Travel buttons for AQW on a phone](docs/readme/img/quick-panel.png)
 
 </details>
 
-<details>
-<summary><b>Auras overlay</b></summary>
+### Bot tools
 
-<!-- SCREENSHOT OWED: both aura windows during a fight (own character and a monster only). -->
+Double-tap the **MVS shield** at the bottom right to switch the side buttons to the bot tools. Double-tap again to go back. One tap opens Support.
 
-- **Two windows.** Your auras on the left and your target's at the top right, with stacks, timers to a tenth of a second and Decay / Enrage warnings.
-- **Stack limits.** Stacks stop at the aura's limit (5/5); an aura with no listed limit shows only its count.
-- **Who applied it.** Tap an aura for its details, including the player or monster that applied it.
-- **Effects and filters.** Short effect labels, filters, pins and group order from the gear button.
-- **Placement.** Windows stay inside the game picture by default; **Drag panels anywhere** lets them sit over the side rails.
+| Left side | Right side |
+| :--- | :--- |
+| **Menu**: all the Skua tools | **Auto**: attack and hunt by itself |
+| **Login**: log in and pick a server | **Jump**: move around the map |
+| **Scripts**: load and start a script | **Loader / Grabber**: quests, shops, items |
+| **Repo**: download scripts from the community | **Options**: game options |
+| **Logs**, **Army** | **Streamer**: hide your name, guild, gold and chat |
+| **Start / Stop**: run the loaded script | |
 
-</details>
+- **First time**: MVS offers to download community scripts. Tap yes, open **Repo**, then tap **Start** on any script.
+- **Keeps running**: a notification keeps the bot going when your screen is off or you use another app.
+- **Ultra bosses**: helpers for taunts, potions and pre-fight buffs.
 
-<details>
-<summary><b>Graphics and performance</b></summary>
+<details><summary>Screenshots</summary>
 
-<!-- SCREENSHOT OWED: Graphics & Performance page. -->
-
-- **Presets.** Battery, Balanced, Quality and Ultra; starting values follow the phone's hardware.
-- **Resolution, anti-aliasing and colors.** Each set on its own.
-- **FPS meter.** Green at 28 fps and above, yellow from 20, red below.
-- **Smooth motion.** Walking and sliding are drawn between the game's 30 frames so they look like 60.
-- **Auto smooth.** When the frame rate drops, MVS steps down smooth motion, anti-aliasing and resolution one at a time, and restores them when there is room.
-- **Heat handling.** Warnings from 45 °C battery temperature and a cooler mode at 47 °C or when Android reports the phone as hot.
-- **Lag killer and crowd options.** Hide the game world while bots keep playing, hide or simplify other players, disable skill effects.
-- **Bot-only and headless modes.** The game stops drawing to save battery while scripts keep running.
-- **Engine improvements** in the bundled Ruffle build: lower memory use in busy maps and steadier frames.
+![Bot buttons beside the game in MoVibeSkua](docs/readme/img/bot-rail.png)
+![Script Repo page in MVS with search and Start](docs/readme/img/scripts-repo.png)
 
 </details>
 
-<details>
-<summary><b>Scripts</b></summary>
+### Script queue and script packs
 
-<!-- SCREENSHOT OWED: Scripts page with a loaded script and its options. -->
+- **Script queue (Scheduler)**: line up scripts and they run one after another while you are away. If one fails, MVS tries again, then moves on. Your queue is saved if the app closes.
+- **Script packs**: put a `.zip` pack into the app's `Import` folder and reopen MVS. It sets everything up for you.
 
-- **Repo.** Browse, search, download and update the full community script library.
-- **Scripts.** Load, start, pause and stop scripts, and edit their options before starting.
-- **Import packs.** Load accepts a `.zip` or several files at once, unpacks them into their own folder and asks whether you trust the source before keeping anything.
-- **Item dropdowns.** Script options that ask for an item name list the matching items you own.
-- **Compiled on the phone.** Scripts are compiled on the device and cached, so later starts are fast.
-- **CoreBots.** Per-account CoreBots options, and import of a `CBO_Storage` file copied from a PC.
-- **Skill rotations.** Advanced Skills editor and built-in rotations checked against each class's mechanics.
-- **Logs and Scheduler.** A step-by-step log of what the bot did, and scheduled script runs.
-- **Problem reports.** When a script stops, MVS tells you whether the script or the app is at fault and where to report it.
+<details><summary>Screenshots</summary>
+
+![Scheduler page in MVS with a queued script](docs/readme/img/scheduler.png)
+![Bot options page with Best Enhancements](docs/readme/img/script-options.png)
 
 </details>
 
-<details>
-<summary><b>Auto, Loader and Grabber</b></summary>
+### Several accounts at once (Army)
 
-<!-- SCREENSHOT OWED: Auto page and Loader / Grabber page. -->
+- Play more than one account at the same time.
+- **Login All** and **Login Selected** log your saved accounts in, one after another, in the background.
+- **Run on all** starts the same script on every account.
+- Accounts you are not looking at use less memory, so more of them fit on one phone.
+- How many fit: 2 on an 8 GB phone and 4 on a 12 GB phone are the recommended numbers. See the table under Install.
 
-- **Auto.** Attack whatever is in the area, or Hunt chosen monsters across the map, with class stars to pick the best class.
-- **Class modes.** The Auto page follows the class equipped in the game and lists its skill modes (Base, Farm, Solo and others) to choose from.
-- **Loader.** Open any shop or quest from anywhere by its ID.
-- **Grabber.** Lists of shop items, quests and rewards, inventory, bank and the monsters on the map.
-- **Use Best Enhancement.** Reads your class, weapon, helm and cape, shows the recommended enhancement for Farming, Bossing or Ultra, and changes only the pieces you tick, now or before each script.
-- **More tools.** Bank, current drops, junk items, loadouts, stats, runtime and game options.
+<details><summary>Screenshots</summary>
 
-</details>
-
-<details>
-<summary><b>Accounts and Army (multi-client)</b></summary>
-
-<!-- SCREENSHOT OWED: Army page with two clients (account names blurred). -->
-
-- **Account Manager.** Saved accounts, encrypted with the Android Keystore; one tap logs in.
-- **Automatic re-login** with a back-off when the login server stops answering.
-- **Army.** Several game clients on one phone, each with its own login. Only the client on screen draws the game; the others keep playing and botting silently.
-- **Switching.** Change clients from the Army page or from Android's recent-apps screen.
-- **All clients.** Two switches on the Army page apply to every client, running or started later: **Animations off** and **Same graphics for all**.
-- **Army scripts** sync through the shared MVS folder, as on PC.
+![Army page in MVS for several accounts at once](docs/readme/img/army.png)
+![Accounts page in MVS with saved logins](docs/readme/img/login-all.png)
 
 </details>
 
-<details>
-<summary><b>Butler (follow and summon)</b></summary>
+### Controller
 
-<!-- SCREENSHOT OWED: Butler page (account names blurred). -->
+Play with an Xbox, PlayStation, Switch or most other Bluetooth or USB controllers. Handheld gaming phones work without setup. Pick a ready-made layout or set each button yourself.
 
-- **Works across Army clients.** Butler clients running in Army on the same phone see each other as online.
-- **Follow.** Followers stay with the master account, including **Follow master's quests** and **Copy master's walking**.
-- **Summon all.** Brings every available butler to the master.
-- **Send to player.** Sends this account and every available butler to a player, with a list of recent targets.
-- Opened from the **Butler** button on the Army page or from the plugins menu.
+<details><summary>Screenshots</summary>
+
+![Controller / Gamepad page in MVS](docs/readme/img/controller.png)
 
 </details>
 
-<details>
-<summary><b>Plugins, streamer mode and background running</b></summary>
+### Smooth play and battery
 
-- **Plugins** that ship with VibeSkua (Daily Tracker, ButlerV5, Cosmetics) open as pages.
-- **Streamer mode.** Shows "MVS User" instead of your name and hides other players, your gold and the chat.
-- **Discord and Nexus webhooks.**
-- **Background running.** A notification with start, stop and pause controls and a farm summary keeps the bot running with the screen off.
+- Choose **30, 45, 60 or 90 FPS** (how smooth the game looks) if your screen supports it.
+- **Auto smooth** lowers the graphics a little when the game gets choppy, then raises them again.
+- **Headless mode** (black-screen mode) turns the picture off to save battery. The game and bot keep running.
+- If the screen goes black or glitchy, switch **Graphics renderer** under Menu, Game options.
+
+<details><summary>Screenshots</summary>
+
+![Graphics and Performance page with one-tap presets](docs/readme/img/graphics-performance.png)
+![MVS 2.4.0 frame rate on a phone: idle, walking, quest window, bag and fight](docs/readme/img/perf-2.4.0.png)
 
 </details>
 
+### Privacy
+
+- MVS does not collect your account name, character name, password or chat. Saved logins stay on your phone.
+- Usage numbers are anonymous. A crash report is sent only if you tap OK.
+- **Streamer Mode** hides your name and shows fake names such as VibeLord 1. It also hides your gold count and the game chat until you switch it off.
+
+<details><summary>Screenshots</summary>
+
+![Streamer Mode on in MVS: names are masked](docs/readme/img/streamer-mode.png)
+![Crash report and usage switches on the Support page](docs/readme/img/privacy-report.png)
+
 </details>
 
-## Free of charge
+---
 
-MoVibeSkua is completely free. It has no purchases, subscriptions, advertisements or paid features, and none are planned. Nobody is authorized to sell it; if you paid for it, ask for a refund.
+## Install
 
-Donations are optional and do not unlock anything:
+1. Download `MoVibeSkua.apk` from [Releases](../../releases).
+2. Open the file on your phone.
+3. If Android asks, allow "Install unknown apps".
+4. Tap **Install**, then open **MoVibeSkua**.
 
-- The author of MVS: [Buy Me a Coffee](https://buymeacoffee.com/arglaxaqwv) or [Ko-fi](https://ko-fi.com/arglaxgaming)
-- The Skua team, whose work MVS is built on: [Skua donations](https://auqw.github.io/Skua-and-Grim-Donations/)
+You need Android 8.0 or newer and a 64-bit (arm64) phone. Most phones from the last several years qualify.
 
-## Source code and contributing
+**Memory and how many accounts at once:** one account needs a phone with at least 4 GB of memory. For more accounts (Army):
 
-MoVibeSkua is open source. The full source lives in [`src`](src) under the [MIT License](LICENSE): the Android app, the game page and in-game interface, the scripting core and the bundled plugins. It is published as a compact export of the author's working copy, without comments.
+| Phone memory (RAM) | Accounts that may run | Recommended |
+|---|---|---|
+| 4 GB (minimum) | 1 | 1 |
+| 8 GB | 2 to 3 | 2 |
+| 12 GB | 4 to 7 | 4 |
+| 16 GB or more | may handle more, not tested | 4 |
 
-Bug reports, fixes, features and skill rotations are welcome from anyone. Please read the [contribution guide](CONTRIBUTING.md) first; it explains the layout, how to build the app and how changes are merged.
+## Update
 
-## Privacy
+1. Download the newer `MoVibeSkua.apk` from [Releases](../../releases).
+2. Open it and tap **Install** over the old app.
 
-Your game login is sent only to Artix Entertainment's servers. MVS has no accounts of its own.
+Your accounts, settings and scripts stay.
 
-**Usage statistics.** MVS sends anonymous usage statistics so that its author can see what works: a random install identifier, app and Android version, phone model, processor, core count, memory, display refresh rate, WebView version, two-letter country (from the mobile network, SIM or phone region, never GPS or IP), frame rate, the app's memory use, battery temperature, session health and load times, and which buttons, pages and switches are used and for how long.
+## FAQ
 
-**Crash and problem reports.** When MVS crashes or runs into a problem of its own, it asks: "MVS has crashed. Send error report and crash log to the developer?"
+**Can I play AQW on Android?**
 
-- **Yes** sends the full report: the error and stack trace, where in the app it happened, a recent log of MVS's own activity, memory, frame-rate and temperature readings, MVS's settings, the anonymous install identifier, and your phone's specifications and country.
-- **No** sends only the error and where it happened, with no install identifier and no device information.
+> Yes. MVS lets you play AdventureQuest Worlds on Android phones and tablets. Install the APK from Releases, log in with your AQW account and pick a server.
 
-Both answers are scrubbed before sending to remove account and character names, logins, passwords, tokens, e-mail addresses and user file paths. To stop the question and all crash report uploads, turn off **Ask me about crash reports** on the **Support** page. Errors caused by a script itself stay on the phone and are never sent.
+**Does Skua work on mobile?**
 
-**Report a problem** on the Support page sends a report you start yourself: what you wrote in the box, MVS's recent activity log and how the phone and app looked at that moment. It is scrubbed the same way, and nothing is sent until you tap Send report.
+> Yes. MVS is a Skua bot made for Android, so scripts, the script library, auto attack and multi-account play work on your phone.
 
-**Never collected:** account names, logins, passwords, character or guild names, chat, script contents, IP address or location.
+**Is there an AQW bot for Android?**
 
-## Support
+> MVS is one. It has the Skua bot tools, a script queue, and it can keep botting with the screen off.
 
-Questions and problems: [MVS Discord](https://discord.gg/Dwb7XMkpSh) or the [issue tracker](../../issues).
+**Do I need root, a PC or an emulator?**
+
+> No. MVS is a normal Android app.
+
+**Is MVS free?**
+
+> Yes. Supporting the project is optional.
+
+**Is my account safe with MVS?**
+
+> MVS does not collect your account name, password or chat. Saved logins stay on your phone. Botting is against AQW's rules, so you use it at your own risk. See the Disclaimer.
+
+## Tips
+
+- Tap a side button again to close its panel.
+- Use **Login** instead of typing into the game. It is faster and reconnects for you.
+- The Back button closes panels. On the game screen it sends MVS to the background and your script keeps running.
+- Plug in a keyboard to use Skua's hotkeys.
+
+## Differences from PC
+
+- Several accounts run through the **Army** page instead of tabs.
+- Scripts open in any code editor app on your phone, such as Acode.
+
+## For AI agents
+
+Working on this repository with an AI coding agent? Read [AGENTS.md](AGENTS.md) first.
 
 ## Credits
 
-MoVibeSkua is a side project by Arglax and stands on the work of others:
+MoVibeSkua is a side project by **Arglax**. I couldn't find a bot that runs on a phone, so I made one. The Android side (running the game on a phone, the touch controls and side rails, class stars, the big in-game menus, the script window, loadouts, the quest window) was built for this app. Everything it stands on is other people's work, and I am grateful to every one of them.
 
-- **Skua** ([auqw/skua](https://github.com/auqw/skua)): Breno_Henrike (creator), Purple (maintainer), Tato (script team manager), Bogali, Vanilla99, Crow, Lonewolf_12 and the auqw script community.
+**Built on the work of:**
+
+- **Skua** ([auqw/skua](https://github.com/auqw/skua)): Breno_Henrike (creator, 0.1 to 1.2.3), Purple (maintainer, 1.2.4 to 1.4.3.0), Tato (script team manager), Bogali (secondary script manager), Vanilla99 (Ultras v1), Crow (script dev, Ultra v3), Lonewolf_12 (script dev), and the auqw script community (scripts and skill rotations). Support them: [Skua donations](https://auqw.github.io/Skua-and-Grim-Donations/).
 - **VibeSkua** ([NinjaXz/VibeSkua](https://github.com/NinjaXz/VibeSkua)): Renoir Dessendre, creator of the VibeSkua branch this app builds on.
-- **[ArrowDev](https://github.com/ArrowDev123/Skua)**: the early Avalonia port.
-- **[Ruffle](https://github.com/ruffle-rs/ruffle)**: Flash emulation, licensed under MIT / Apache-2.0 (see [licenses](licenses)).
-- **Class star ratings** are compiled from community guides: the [r/AQW Simplified Bosses Guide](https://docs.google.com/spreadsheets/d/1yytxo6x0XlvbTIYLLD6TCEF_v1EKV59e_N-gas9Fi8Y), [AQW Hub's class guide](https://www.aqwhub.com/other-guides/basic-class-guide/), [AQWG's ultra boss guides](https://sites.google.com/view/aqwg-net/ultra-bosses), the [AQWX community class setups](https://sites.google.com/view/aqwxcommunity-wiki-tutorial/class-setups), Artix's [PvP guide](https://www.aq.com/lore/guides/pvpguide) and [AQW World](https://www.aqwworld.com/2017/01/best-farming-class-on-aqw.html). Where no guide rates a class, the rating is the author's own estimate and is marked as such in the data. Treat the stars as a starting point, not a verdict.
-- **[AQW Wiki](http://aqwwiki.wikidot.com)**: aura and enhancement descriptions (CC BY-SA 3.0).
-- **Artwork.** The side-button pictures are AdventureQuest Worlds interface art, © Artix Entertainment, LLC. MoVibeSkua claims no rights in them or in any other game art, and the MIT License does not cover them.
+- **[ArrowDev](https://github.com/ArrowDev123/Skua)** (BlackArrow on Discord): early Avalonia port.
+- **[Ruffle](https://github.com/ruffle-rs/ruffle)**: Flash emulation (MIT / Apache-2.0).
+- **r/AQW Simplified Bosses Guide** (community sheet): the class star ratings.
+
+**Special thanks:**
+
+- **Josiewu**: for the working WebView 108 reference that made older phones possible.
+- **Josiewu** (VIP) and **alqueza** (Premium): for keeping MVS alive.
+
+Help and questions: [MVS Discord](https://discord.gg/Dwb7XMkpSh).
 
 ## Disclaimer
 
-MoVibeSkua is intended for educational and personal use. It is an unofficial, fan-made application that is not affiliated with, endorsed by or sponsored by Artix Entertainment, LLC, and it claims no ownership of the game, its assets or its data. AdventureQuest Worlds is a trademark of Artix Entertainment, LLC.
+**Educational and personal use only.** MoVibeSkua is a derivative of auqw/skua and VibeSkua, provided as-is under the same terms VibeSkua states (MIT). No ownership is claimed over the game, its assets or its data.
 
-Automating gameplay may violate the AdventureQuest Worlds Terms of Service and may lead to action against your account, including a ban. The software is provided "as is", without warranty of any kind, and you use it entirely at your own risk.
+Botting may break AdventureQuest Worlds' Terms of Service and can get accounts banned. You use this entirely at your own risk.
+
+<details><summary>Keywords (for search)</summary>
+
+AQW Android, AdventureQuest Worlds Android, AQW mobile, AQW on phone, AQW on mobile, play AQW on Android, AQW APK, AQW Android APK download, AQW Android client, AQW mobile client, AQW mobile bot, AQW bot Android, AQW bot for phone, AQW bot mobile, AQW botting Android, AQW auto farm Android, AQW grind bot, AQW auto attack, AQW auto hunt, AQW script Android, AQW scripts mobile, AQW script runner, AQW script library, AQW script queue, AQW scheduler, AQW ultra bosses bot, AQW ultra taunt, Champion Drakath bot, Ultra Warden, Ultra Nulgath, Ultra Ezrajal, Ultra Avatar Tyndarius, Scroll of Enrage, AQW loadouts, AQW gear presets, AQW class ratings, AQW class stars, AQW quest window, AQW turn in all quests, AQW touch controls, AQW controller support, AQW gamepad, AQW Xbox controller, AQW PlayStation controller, AQW Bluetooth controller, AQW multi account, AQW army, AQW multiple clients, AQW background login, AQW streamer mode, AQW low RAM, AQW battery saver, AQW screen off botting, Skua Android, Skua mobile, Skua for phone, Skua APK, Skua bot Android, Skua port, VibeSkua, VibeSkua Android, MoVibeSkua, MVS AQW, MVS Android, MVS bot, Tato AUQW, auqw skua, Ruffle Android, Ruffle AQW, Flash AQW Android, Flash game Android, Flash emulator Android, AQW without PC, AQW without emulator, AQW no root, AQW Poco, AQW Samsung, AQW Xiaomi, AQW Pixel, AQW tablet, AQW WebView 108, AQW old Android, Android 8 AQW, Android 16 AQW, Artix Entertainment, AdventureQuest Worlds mobile bot, free AQW bot, open source AQW bot, Avalonia Android, .NET Android app, Arglax.
+
+</details>
+
+## For developers: build it yourself
+
+Needs the .NET 10 SDK with the `android` workload, JDK 21 and the Android SDK. Run `./build-android.sh Release`. The APK appears in `MoVibeSkua.Android/bin/Release/net10.0-android/`.

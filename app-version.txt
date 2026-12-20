@@ -1,7 +1,7 @@
 # MVS version file, read by the app to offer updates and show notices.
-version: 2.2.0
+version: 2.4.0
 release_url: https://github.com/Arglax/MVS/releases/latest
-apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v2-2-0.apk
-notice_id: 2026-12-10-2.2.0
-notice_title: MVS 2.2.0
-notice_text: New AutoFix Problems button on the Support page for black screens and games that will not load, reports can carry your own description, and a black screen after the game view reloads is fixed.
+apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v2-4-0.apk
+notice_id: 2026-12-20-2.4.0
+notice_title: MVS 2.4.0
+notice_text: Game screens made for phones: a big quest window, bag and chat. Controller support with your own button setup. Quick Swap changes class in the middle of a fight. See What's new in the menu.
