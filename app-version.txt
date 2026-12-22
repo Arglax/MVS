@@ -1,7 +1,7 @@
 # MVS version file, read by the app to offer updates and show notices.
-version: 2.4.0
+version: 2.4.1
 release_url: https://github.com/Arglax/MVS/releases/latest
-apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v2-4-0.apk
-notice_id: 2026-12-20-2.4.0
-notice_title: MVS 2.4.0
-notice_text: Game screens made for phones: a big quest window, bag and chat. Controller support with your own button setup. Quick Swap changes class in the middle of a fight. See What's new in the menu.
+apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v2-4-1-hotfix.apk
+notice_id: 2026-12-22-2.4.1-hotfix
+notice_title: MVS 2.4.1 hotfix
+notice_text: Fixes for Auto Turn-In, pixelated graphics, Butler heal spam and crash recovery. If you installed 2.4.1 before December 22, download MVS_v2-4-1-hotfix.apk from the release page and install it over this one.
