@@ -150,7 +150,7 @@ Play with an Xbox, PlayStation, Switch or most other Bluetooth or USB controller
 
 ## Install
 
-1. Download `MoVibeSkua.apk` from [Releases](../../releases).
+1. Open the [latest release](../../releases/latest) and download the file named at the top of the page. It starts with `MVS_v` and ends with `.apk`.
 2. Open the file on your phone.
 3. If Android asks, allow "Install unknown apps".
 4. Tap **Install**, then open **MoVibeSkua**.
@@ -168,7 +168,7 @@ You need Android 8.0 or newer and a 64-bit (arm64) phone. Most phones from the l
 
 ## Update
 
-1. Download the newer `MoVibeSkua.apk` from [Releases](../../releases).
+1. Open the [latest release](../../releases/latest) and download the file named at the top of the page.
 2. Open it and tap **Install** over the old app.
 
 Your accounts, settings and scripts stay.
