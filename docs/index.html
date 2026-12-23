@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MVS: play and bot AQW on your Android phone</title>
+<meta name="description" content="MVS is a free AdventureQuest Worlds app for Android with the Skua bot built in. Farm with several accounts on one phone. No PC and no root.">
+<meta name="theme-color" content="#6e0b17">
+<meta property="og:title" content="MVS: play and bot AQW on your Android phone">
+<meta property="og:description" content="Free AQW app for Android with the Skua bot built in. Several accounts on one phone.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://arglax.github.io/MVS/">
+<meta property="og:image" content="https://arglax.github.io/MVS/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/crest.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Grenze:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#main"><img src="img/crest.webp" alt="" width="44" height="44">MVS</a>
+  <nav aria-label="Page">
+    <a href="#army">Army</a><a href="#quests">Quests</a><a href="#auras">Auras</a><a href="#scripts">Scripts</a><a href="#video">Video</a><a class="get" href="#get">Get MVS</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="wrap">
+    <h1>Play AQW on your phone. Let it farm while you rest.</h1>
+    <div class="lead">
+      <p>MVS is AdventureQuest Worlds for Android with the Skua bot built in. It's free, and you don't need a PC or root.</p>
+      <p class="acts"><a class="ribbon" href="https://github.com/Arglax/MVS/releases/latest">Download MVS free</a> <a class="plain" href="#video">Watch the video</a></p>
+    </div>
+  </div>
+  <div class="wrap demo" data-demo>
+    <div class="phone"><img src="img/quests.webp" alt="" width="1530" height="720" fetchpriority="high" data-shot><div data-spots></div></div>
+    <div class="say"><p data-text aria-live="polite"></p><div class="picks" role="group" aria-label="Pick a feature to see"></div></div>
+  </div>
+</section>
+
+<section class="army" id="army">
+  <div class="wrap">
+    <h2>Four accounts, one boss, one phone</h2>
+    <video class="wide" src="img/fight.webm" poster="img/fight.webp" width="1224" height="576" muted loop playsinline preload="none" data-play aria-label="Four accounts fighting Desolich together on one phone"></video>
+    <div class="trio">
+      <p><b>Log them all in.</b> Tick your saved accounts and MVS signs them in from the background.</p>
+      <p><b>One script for everyone.</b> Pick it once and every account starts it.</p>
+      <p><b>Bring your alts to you.</b> One tap in Butler and they join your room and follow you.</p>
+    </div>
+  </div>
+</section>
+
+<section class="quests" id="quests">
+  <div class="wrap split" data-switch>
+    <div>
+      <h2>A quest window made for thumbs</h2>
+      <div class="opts" role="group" aria-label="Quest features">
+        <button type="button" data-v="img/drag.webm" data-alt="Dragging a quest to a new place in the list"><b>Drag to rearrange</b><span>Move quests by the gold grip. Your order is saved.</span></button>
+        <button type="button" data-i="img/pinned.webp" data-alt="The Pinned list with two quests"><b>Pin your favorites</b><span>They stay in their own list, ready to open.</span></button>
+        <button type="button" data-i="img/multi.webp" data-alt="Four quests ticked, with a button to accept all four"><b>Accept several at once</b><span>Tick them, then accept, abandon or turn them in together.</span></button>
+        <button type="button" data-i="img/quests.webp" data-alt="A quest that shows where the needed item drops"><b>See where items drop</b><span>The monster and map are next to each item you need.</span></button>
+        <button type="button" data-i="img/givers.webp" data-alt="A list of quest givers"><b>Open any quest by number</b><span>No need to walk to the quest giver.</span></button>
+      </div>
+    </div>
+    <div class="view" data-view></div>
+  </div>
+</section>
+
+<section class="auras" id="auras">
+  <div class="wrap split">
+    <img src="img/auras.webp" alt="A fight with Doom Overlord, with a window listing three auras, their stacks, time left and effects" width="1530" height="963" loading="lazy">
+    <div>
+      <h2>Know every aura in the fight</h2>
+      <p>MVS has its own aura window. It shows what's on you and what's on your target, right on top of the game.</p>
+      <ul>
+        <li><b>Stacks and time left</b> for each aura, and who applied it.</li>
+        <li><b>What it does,</b> like +10% crit chance, in plain words.</li>
+        <li><b>Color warnings:</b> red blocks healing, orange is a taunt, and a blue glow means full stacks.</li>
+        <li><b>Your way:</b> move it, shrink it, filter it or hide it.</li>
+      </ul>
+      <p>It knows the auras of 269 classes and 44 Ultra bosses.</p>
+    </div>
+  </div>
+</section>
+
+<section class="scripts" id="scripts">
+  <div class="wrap">
+    <h2>2,000+ scripts, ready to run</h2>
+    <div class="pair">
+      <figure><img src="img/repo.webp" alt="The script library in MVS, showing 2,030 scripts" width="1530" height="720" loading="lazy"><figcaption><b>Find one and tap Start.</b> Story, farming, reputation, classes and Ultra bosses, all made by the community.</figcaption></figure>
+      <figure><img src="img/queue.webp" alt="The script queue with one script waiting" width="1530" height="720" loading="lazy"><figcaption><b>Line them up and walk away.</b> Scripts run one after another, even with your screen off. If you get disconnected, MVS logs back in.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="more">
+  <div class="wrap">
+    <h2>Made easier to play, too</h2>
+    <dl>
+      <div><dt>5 loadouts</dt><dd>Save your outfits and swap a whole set in one tap.</dd></div>
+      <div><dt>Quick panel</dt><dd>Fight, open windows and travel to any map from one place.</dd></div>
+      <div><dt>Auto dailies</dt><dd>See which dailies are left and start them. MVS can also log in for you every day.</dd></div>
+      <div><dt>Streamer Mode</dt><dd>Hides your name, guild, gold and chat when you record.</dd></div>
+      <div><dt>Controller</dt><dd>Play with Xbox, PlayStation, Switch and most other controllers.</dd></div>
+      <div><dt>Black-screen mode</dt><dd>Turns the picture off to save battery while the bot keeps going.</dd></div>
+      <div><dt>Bigger bag and chat</dt><dd>Larger tabs, search and text, so you stop mistapping.</dd></div>
+      <div><dt>Same AQW look</dt><dd>One tap turns on the MVS look. One tap brings the original back.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="players">
+  <div class="wrap">
+    <h2>From the MVS Discord</h2>
+    <div class="msgs">
+      <img class="tall" src="img/say-6.webp" width="276" height="266" alt="Lol i once run did fully 36hrs. Farming nsod. And that was old version. It was perfectly fine. No crash. No fps drop.">
+      <div>
+        <img class="long" src="img/say-1.webp" width="826" height="82" alt="Important thing I noticed, I had yt up while botting on 3 accs and they all stayed on. Great job.">
+        <img class="long" src="img/say-7.webp" width="586" height="32" alt="I usually play for around 5 to 14 hours on MVS, sometimes even longer.">
+        <img src="img/say-2.webp" width="526" height="40" alt="3.5 hrs on main no issues, 2.4 hrs on alts no issues">
+        <img class="short" src="img/say-3.webp" width="442" height="40" alt="1.5 hrs in on 2.4, everything's going well">
+        <img src="img/say-5.webp" width="361" height="40" alt="Still goat tho making bot for mobile">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="video" id="video">
+  <div class="wrap">
+    <h2>See it all in 1:47</h2>
+    <button class="yt" type="button" data-yt="iQaU_GtczVA"><img src="img/video.webp" alt="" width="1280" height="720" loading="lazy"><span class="ribbon">Play the video</span></button>
+  </div>
+</section>
+
+<section class="get" id="get">
+  <div class="wrap split">
+    <div>
+      <h2>Get MVS</h2>
+      <ol>
+        <li>Open the download page on your phone and tap the file named at the top.</li>
+        <li>Open the file. If Android asks, allow the install.</li>
+        <li>Open MVS and log in with your AQW account.</li>
+      </ol>
+      <p class="acts"><a class="ribbon dark" href="https://github.com/Arglax/MVS/releases/latest">Download MVS free</a></p>
+      <p><a href="https://discord.gg/Dwb7XMkpSh">Join the Discord</a> for help and updates, or <a href="https://buymeacoffee.com/arglaxaqwv">buy Arglax a coffee</a>. Tips are optional and unlock nothing.</p>
+    </div>
+    <div class="fit">
+      <h3>Will it run on your phone?</h3>
+      <p>You need Android 8.0 or newer. Most phones from the last several years work.</p>
+      <table>
+        <thead><tr><th scope="col">Phone memory</th><th scope="col">Accounts I recommend</th></tr></thead>
+        <tbody><tr><td>4 GB</td><td>1</td></tr><tr><td>8 GB</td><td>2</td></tr><tr><td>12 GB or more</td><td>4</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><b>Please read:</b> botting is against AQW's rules and can get your account banned. You use MVS at your own risk.</p>
+    <p>MVS is a fan project by <a href="https://arglax.github.io/Arglax/">Arglax</a>, built on Skua and VibeSkua. Thank you to everyone who made them, and to the community that writes the scripts. <a href="https://github.com/Arglax/MVS#credits">See the full credits</a>.</p>
+    <p>Not affiliated with Artix Entertainment. AdventureQuest Worlds and its art belong to Artix Entertainment.</p>
+  </div>
+</footer>
+<script src="page.js"></script>
+</body>
+</html>
