@@ -1,5 +1,6 @@
 package skua.api {
 import flash.events.TimerEvent;
+import flash.system.ApplicationDomain;
 import flash.utils.Timer;
 import flash.utils.getTimer;
 import skua.Main;
@@ -7,6 +8,8 @@ public class Auras {
     private static var _cleanupTimer:Timer = null;
     private static var _initTimer:Timer = null;
     private static var _initialized:Boolean = false;
+    private static var _padGameRef:* = null;
+    private static var _moveInputCls:* = null;
     public function Auras() {
         super();
     }
@@ -438,6 +441,159 @@ public class Auras {
         } catch (e:Error) {
         }
         return JSON.stringify({map: map, log: _quickLog});
+    }
+    private static function resolveMoveInput(game:*):* {
+        if (_padGameRef != game) {
+            _padGameRef = game;
+            _moveInputCls = null;
+        }
+        if (_moveInputCls != null) {
+            return _moveInputCls;
+        }
+        try {
+            if (game != null && game.loaderInfo != null && game.loaderInfo.applicationDomain != null) {
+                var dom:ApplicationDomain = game.loaderInfo.applicationDomain;
+                if (dom.hasDefinition("liteAssets.mobile.MoveInput")) {
+                    _moveInputCls = dom.getDefinition("liteAssets.mobile.MoveInput");
+                    return _moveInputCls;
+                }
+            }
+        } catch (e:Error) {
+        }
+        return null;
+    }
+    public static function padMove(nx:Number, ny:Number):Boolean {
+        try {
+            var game:* = Main.instance.game;
+            if (game == null || game.world == null || game.world.myAvatar == null) {
+                return false;
+            }
+            var mi:* = resolveMoveInput(game);
+            if (mi != null && ("setPad" in mi)) {
+                mi.setPad(nx, ny);
+                return true;
+            }
+            var mc:* = game.world.myAvatar.pMC;
+            if (mc == null) {
+                return false;
+            }
+            if (Math.abs(nx) < 0.01 && Math.abs(ny) < 0.01) {
+                if ("mvTimerKill" in mc) {
+                    mc.mvTimerKill();
+                }
+                return true;
+            }
+            game.world.walkToPoint(Math.max(1, Math.min(959, mc.x + nx * 160)), Math.max(1, Math.min(499, mc.y + ny * 90)), true);
+            return true;
+        } catch (e:Error) {
+        }
+        return false;
+    }
+    public static function padDash():Boolean {
+        try {
+            var game:* = Main.instance.game;
+            if (game == null || game.world == null || game.world.myAvatar == null) {
+                return false;
+            }
+            var mi:* = resolveMoveInput(game);
+            if (mi != null && ("requestDash" in mi)) {
+                return Boolean(mi.requestDash());
+            }
+            game.runBind("Dash");
+            return true;
+        } catch (e:Error) {
+        }
+        return false;
+    }
+    public static function padSkill(slot:int):Boolean {
+        try {
+            var game:* = Main.instance.game;
+            if (game == null || game.world == null || game.world.myAvatar == null || slot < 0 || slot > 5) {
+                return false;
+            }
+            if (game.world.actionMap != null && game.world.actionMap[slot] != null) {
+                var act:* = game.world.getActionByRef(String(game.world.actionMap[slot]));
+                if (act != null) {
+                    if (slot == 0) {
+                        if (act.auto != null && act.auto == true) {
+                            game.world.approachTarget();
+                        } else {
+                            game.world.testAction(act);
+                        }
+                        return true;
+                    }
+                    if (act.isOK) {
+                        game.world.testAction(act);
+                    }
+                    return true;
+                }
+            }
+            if (game.world.actions != null && game.world.actions.active != null && game.world.actions.active[slot] != null) {
+                game.world.testAction(game.world.actions.active[slot]);
+                return true;
+            }
+        } catch (e:Error) {
+        }
+        return false;
+    }
+    public static function padTarget(dir:int):Boolean {
+        try {
+            var game:* = Main.instance.game;
+            if (game == null || game.world == null || game.world.myAvatar == null) {
+                return false;
+            }
+            if (dir == 0) {
+                game.runBind("Cancel Target");
+                return true;
+            }
+            if (dir == 2) {
+                game.runBind("Target Random Monster");
+                return true;
+            }
+            var list:Array = game.world.getMonstersByCell(game.world.strFrame);
+            if (list == null || list.length == 0) {
+                return false;
+            }
+            var cand:Array = [];
+            for each (var m:* in list) {
+                if (m != null && m.pMC != null && m.dataLeaf != null && m.dataLeaf.intHP > 0 && m.dataLeaf.intState != 0) {
+                    cand.push({
+                        mon: m,
+                        x: Number(m.pMC.x),
+                        y: Number(m.pMC.y),
+                        id: (m.objData != null ? int(m.objData.MonMapID) : 0)
+                    });
+                }
+            }
+            if (cand.length == 0) {
+                return false;
+            }
+            cand.sort(comparePadTargets);
+            var cur:* = game.world.myAvatar.target;
+            var curIdx:int = -1;
+            for (var i:int = 0; i < cand.length; i++) {
+                if (cand[i].mon == cur) {
+                    curIdx = i;
+                    break;
+                }
+            }
+            var nextIdx:int = curIdx < 0
+                ? (dir >= 0 ? 0 : (cand.length - 1))
+                : ((curIdx + (dir >= 0 ? 1 : -1) + cand.length) % cand.length);
+            game.world.setTarget(cand[nextIdx].mon);
+            return true;
+        } catch (e:Error) {
+        }
+        return false;
+    }
+    private static function comparePadTargets(a:Object, b:Object):Number {
+        if (a.x != b.x) {
+            return a.x - b.x;
+        }
+        if (a.y != b.y) {
+            return a.y - b.y;
+        }
+        return a.id - b.id;
     }
 }
 }

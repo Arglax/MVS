@@ -11,6 +11,7 @@ public class CBOptionsViewModel : ObservableObject, IManageCBOptions
 {
 private readonly IDialogService _dialogService;
 private string _searchText = string.Empty;
+private bool _publicRoomsConfirmed;
 public CBOptionsViewModel(List<DisplayOptionItemViewModelBase> options, IDialogService dialogService)
 {
 Options = options;
@@ -28,6 +29,7 @@ get => _searchText;
 set
 {
 if (SetProperty(ref _searchText, value))
+_publicRoomsConfirmed = Options.FirstOrDefault(o => o.Tag == "PrivateRooms")?.Value is false;
 ApplySearch();
 }
 }
@@ -36,10 +38,22 @@ public StringBuilder Save(StringBuilder builder)
 {
 foreach (DisplayOptionItemViewModelBase option in Options)
 {
-if (option.Tag == "PrivateRooms" && !(bool)option.Value && _dialogService.ShowMessageBox("Whilst we do offer the option, we highly recommend staying in private rooms while botting. Bot in public at your own risk.\r\n Confirm the use of Public Rooms?", "Public Room Warning", true) == false)
+if (option.Tag == "PrivateRooms")
 {
+if (option.Value is false)
+{
+if (!_publicRoomsConfirmed && _dialogService.ShowMessageBox("Whilst we do offer the option, we highly recommend staying in private rooms while botting. Bot in public at your own risk.\r\n Confirm the use of Public Rooms?", "Public Room Warning", true) == false)
+{
+option.Value = true;
 builder.AppendLine($"{option.Tag}: {true}");
 continue;
+}
+_publicRoomsConfirmed = true;
+}
+else
+{
+_publicRoomsConfirmed = false;
+}
 }
 if (option.Tag == "PrivateRoomNr" && long.TryParse(option.Value?.ToString(), out long room) && room > int.MaxValue)
 {
@@ -75,6 +89,7 @@ else
 option.Value = DefaultValues[option.Tag];
 }
 }
+_publicRoomsConfirmed = Options.FirstOrDefault(o => o.Tag == "PrivateRooms")?.Value is false;
 ApplySearch();
 }
 private void ApplySearch()

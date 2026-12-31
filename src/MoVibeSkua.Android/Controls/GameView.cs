@@ -26,6 +26,9 @@ private static string? _lastUrl;
 private static double _visibleFraction = 1;
 private static double _visibleLeft;
 private static long _lastRedrawTick;
+private static volatile bool _isCovered;
+private static int _restartGen;
+public static bool IsCovered => _isCovered;
 public static AWebView? WebView => Live();
 private static AWebView? Live()
 {
@@ -48,7 +51,7 @@ view?.Post(() =>
 {
 try
 {
-if (view.Handle != IntPtr.Zero)
+if (ReferenceEquals(view, _webView) && view.Handle != IntPtr.Zero)
 work(view);
 }
 catch (ObjectDisposedException)
@@ -62,17 +65,29 @@ catch (ObjectDisposedException)
 }
 protected override AutomationPeer OnCreateAutomationPeer() => new ControlAutomationPeer(this);
 public static string? LoadReason { get; set; }
+public static void Ask(string script, Action<string?> result)
+{
+OnView(view => view.EvaluateJavascript(script, new JsResultCallback(result)));
+}
 public static void Restart(string reason)
 {
 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
 {
 try
 {
+int gen = Interlocked.Increment(ref _restartGen);
 AWebView? view = _webView;
 string? url = _lastUrl;
 if (view is { Handle: not 0 })
 {
 url ??= view.Url;
+try
+{
+view.StopLoading();
+view.LoadUrl("about:blank");
+view.OnPause();
+}
+catch { }
 if (view.Parent is global::Android.Views.ViewGroup parent)
 parent.RemoveView(view);
 view.Destroy();
@@ -81,7 +96,11 @@ _webView = null;
 _pendingUrl = url;
 LoadReason = reason;
 Trace.WriteLine("[GameView] game view restart asked: " + reason);
+new global::Android.OS.Handler(global::Android.OS.Looper.MainLooper!).PostDelayed(() =>
+{
+if (Volatile.Read(ref _restartGen) == gen)
 GameViewRecovery.RequestRebuild();
+}, 500);
 }
 catch (Exception ex)
 {
@@ -102,8 +121,12 @@ OnView(view => view.LoadUrl(url));
 }
 public static void SetCovered(bool covered)
 {
+_isCovered = covered;
 if (covered)
+{
 ReleaseKeys();
+Input.GamepadService.Instance.ReleaseAllHeldInputs();
+}
 OnView(view => view.Alpha = covered ? 0f : 1f);
 }
 public static void SetVisibleFraction(double fraction) => SetVisibleRange(_visibleLeft, fraction);
@@ -229,7 +252,7 @@ if (view.Handle == IntPtr.Zero)
 Fallback();
 return;
 }
-const string script = "(function(){try{if(window.__quick&&window.__quick.back())return '1';if(window.__gameOpts&&window.__gameOpts.back&&window.__gameOpts.back())return '1';if(window.MvsOverlays&&window.MvsOverlays.back&&window.MvsOverlays.back())return '1';}catch(e){}return '0';})();";
+const string script = "(function(){try{if(window.__mvsLoadouts&&window.__mvsLoadouts.back())return '1';if(window.__quick&&window.__quick.back())return '1';if(window.__gameOpts&&window.__gameOpts.back&&window.__gameOpts.back())return '1';if(window.MvsOverlays&&window.MvsOverlays.back&&window.MvsOverlays.back())return '1';}catch(e){}return '0';})();";
 view.EvaluateJavascript(script, new JsResultCallback(value =>
 {
 if (Interlocked.Exchange(ref done, 1) != 0)
@@ -286,7 +309,17 @@ private sealed class JsResultCallback : Java.Lang.Object, IValueCallback
 {
 private readonly Action<string?> _callback;
 public JsResultCallback(Action<string?> callback) => _callback = callback;
-public void OnReceiveValue(Java.Lang.Object? value) => _callback(value?.ToString());
+public void OnReceiveValue(Java.Lang.Object? value)
+{
+try
+{
+_callback(value?.ToString());
+}
+finally
+{
+Dispose();
+}
+}
 }
 private static FrameLayoutHolder? _holder;
 private sealed class FrameLayoutHolder : global::Android.Widget.FrameLayout
@@ -332,11 +365,10 @@ holderParent.RemoveView(holder);
 holder.ClipBounds = null;
 global::Android.Widget.FrameLayout wrapper = new(context);
 wrapper.AddView(holder, new global::Android.Widget.FrameLayout.LayoutParams(-1, -1));
-if (wasParked)
-{
+_webView.Alpha = _isCovered ? 0f : 1f;
 ApplyClip(_webView);
+if (wasParked)
 Trace.WriteLine("[GameView] game view unparked");
-}
 ParkOnDestroy = false;
 return new AndroidViewControlHandle(wrapper);
 }
@@ -415,6 +447,7 @@ s.OffscreenPreRaster = false;
 view.SetRendererPriorityPolicy(RendererPriority.Important, false);
 view.SetWebViewClient(new GameWebViewClient());
 view.SetWebChromeClient(new GameChromeClient());
+view.Alpha = _isCovered ? 0f : 1f;
 return view;
 }
 private sealed class GameWebView : AWebView
@@ -488,7 +521,9 @@ if (view.Parent is global::Android.Views.ViewGroup parent)
 parent.RemoveView(view);
 view.Destroy();
 _webView = null;
-_pendingUrl = url;
+_pendingUrl = !string.IsNullOrEmpty(url) && !string.Equals(url, "about:blank", StringComparison.OrdinalIgnoreCase)
+? url
+: _lastUrl;
 LoadReason = "renderer process gone";
 }
 GameViewRecovery.RequestRebuild();
@@ -500,7 +535,17 @@ private sealed class GameChromeClient : WebChromeClient
 public override bool OnConsoleMessage(ConsoleMessage? consoleMessage)
 {
 if (consoleMessage is not null && consoleMessage.InvokeMessageLevel() != ConsoleMessage.MessageLevel.Log)
-Trace.WriteLine($"[WebView] {consoleMessage.InvokeMessageLevel()}: {consoleMessage.Message()}");
+{
+string msg = consoleMessage.Message() ?? string.Empty;
+Trace.WriteLine($"[WebView] {consoleMessage.InvokeMessageLevel()}: {msg}");
+if (consoleMessage.InvokeMessageLevel() == ConsoleMessage.MessageLevel.Error
+&& (msg.Contains("RuntimeError", StringComparison.OrdinalIgnoreCase)
+|| msg.Contains("panicked", StringComparison.OrdinalIgnoreCase)
+|| msg.Contains("unreachable", StringComparison.OrdinalIgnoreCase)))
+{
+Diagnostics.FreezeWatch.OnEngineConsoleError(msg);
+}
+}
 return true;
 }
 }

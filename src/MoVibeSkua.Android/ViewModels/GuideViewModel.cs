@@ -79,6 +79,8 @@ if (shell is not null && vm is not null)
 shell.ShowPage("ScheduledLogin", "Scheduled Login", vm);
 }
 [RelayCommand]
+private void OpenGamepad() => Ioc.Default.GetService<ShellViewModel>()?.OpenGamepadSettings();
+[RelayCommand]
 private void ExitApp() => Platform.AppShutdown.ConfirmAndExit();
 public const string InstaPayName = "";
 public const string InstaPayNumber = "";

@@ -385,9 +385,10 @@ if (reloginServer is null)
 ReloginLog("No eligible relogin server found.");
 return false;
 }
-return ReloginIP(reloginServer.IP);
+return ReloginIP(reloginServer.IP, reloginServer.Port);
 }
-public bool ReloginIP(string ip)
+public bool ReloginIP(string ip) => ReloginIP(ip, 0);
+private bool ReloginIP(string ip, int port)
 {
 if (string.IsNullOrWhiteSpace(ip))
 {
@@ -416,8 +417,11 @@ ReloginLog("Login took too long. Try again.");
 return false;
 }
 Thread.Sleep(100);
-try { Flash.Call("loadPolicyFile", ip, 5588); } catch { }
+try { Flash.Call("loadPolicyFile", ip, port > 0 ? port : 5588); } catch { }
 try { Flash.Call("killLoginModals"); } catch { }
+if (port > 0)
+ConnectIP(ip, port);
+else
 ConnectIP(ip);
 Wait.ForTrue(() => Player.Playing && Flash.IsWorldLoaded, Options.LoginTimeout / 100);
 bool connected = Player.Playing;
@@ -725,7 +729,7 @@ else
 ConnectIP(targetServer.IP);
 }
 }
-int watchdogTimeout = Stays(preferredName) ? 75000 : Math.Min(15000, Options.LoginTimeout > 0 ? Options.LoginTimeout : 15000);
+int watchdogTimeout = Stays(preferredName) ? 75000 : 45000;
 using CancellationTokenSource waitLogin = new(watchdogTimeout);
 try
 {

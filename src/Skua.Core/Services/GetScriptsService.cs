@@ -51,8 +51,9 @@ if (scripts is null || scripts.Count == 0)
 return false;
 string cacheFile = ClientFileSources.SkuaScriptsCacheFile;
 Directory.CreateDirectory(Path.GetDirectoryName(cacheFile)!);
-await File.WriteAllTextAsync(cacheFile + ".tmp", content, token).ConfigureAwait(false);
-File.Move(cacheFile + ".tmp", cacheFile, true);
+string cacheTmp = $"{cacheFile}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+await File.WriteAllTextAsync(cacheTmp, content, token).ConfigureAwait(false);
+File.Move(cacheTmp, cacheFile, true);
 return true;
 }
 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -443,7 +444,7 @@ string existingContent = await File.ReadAllTextAsync(destination).ConfigureAwait
 if (string.Equals(existingContent, content, StringComparison.Ordinal))
 return true;
 }
-string temporaryFile = destination + ".tmp";
+string temporaryFile = $"{destination}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
 await File.WriteAllTextAsync(temporaryFile, content).ConfigureAwait(false);
 File.Move(temporaryFile, destination, true);
 return true;

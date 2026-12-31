@@ -78,6 +78,7 @@ public static void SetInBackground(bool background)
 if (background == _inBackground)
 return;
 _inBackground = background;
+Skua.Core.Scripts.ScriptOption.HostInBackground = background;
 if (background)
 Controls.GameView.ReleaseKeys();
 Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand(background ? "{\"t\":\"background\",\"v\":true}" : "{\"t\":\"background\",\"v\":false}");

@@ -13,7 +13,35 @@ public const double FullSpeedBelow = 45.0;
 private static bool _sustained;
 private static DisplayManager? _displayManager;
 private static DisplayListener? _displayListener;
+private static long _lastModeSetTick;
 public static float CurrentDisplayRefreshRateHz { get; private set; }
+public static float MaxSupportedRefreshRateHz { get; private set; }
+public static float GetMaxSupportedRefreshRateHz()
+{
+if (MaxSupportedRefreshRateHz >= 59f)
+return MaxSupportedRefreshRateHz;
+try
+{
+Activity? activity = MainActivity.Current;
+Display? display = activity is null
+? null
+: (OperatingSystem.IsAndroidVersionAtLeast(30) ? activity.Display : activity.WindowManager?.DefaultDisplay);
+if (display is not null)
+{
+Display.Mode? current = display.GetMode();
+float maxHz = display.GetSupportedModes()?
+.Where(m => current is null || (m.PhysicalWidth == current.PhysicalWidth && m.PhysicalHeight == current.PhysicalHeight))
+.Select(m => m.RefreshRate)
+.DefaultIfEmpty(current?.RefreshRate ?? 60f)
+.Max() ?? 60f;
+if (maxHz > 0f)
+MaxSupportedRefreshRateHz = maxHz;
+return maxHz;
+}
+}
+catch { }
+return MaxSupportedRefreshRateHz > 0f ? MaxSupportedRefreshRateHz : 60f;
+}
 public static void Apply(Activity activity)
 {
 RefreshActive(activity);
@@ -36,10 +64,25 @@ public static void RefreshActive(Activity? activity)
 {
 if (activity is null)
 return;
+if (!activity.RunOnUiThreadIfNeeded(() => RefreshActiveCore(activity)))
+RefreshActiveCore(activity);
+}
+private static bool RunOnUiThreadIfNeeded(this Activity activity, Action action)
+{
+if (Looper.MyLooper() == Looper.MainLooper)
+return false;
+activity.RunOnUiThread(action);
+return true;
+}
+private static void RefreshActiveCore(Activity activity)
+{
+if (Platform.BotControl.InBackground)
+return;
 try
 {
 bool lowest = Platform.BotControl.BotOnly || PerformanceGuard.Instance.IsPowerSaveMode;
-PreferRefreshRate(activity, lowest);
+int effective = PerformanceGuard.EffectiveTargetFps;
+PreferRefreshRate(activity, lowest, effective);
 }
 catch (Exception ex)
 {
@@ -67,16 +110,18 @@ System.Diagnostics.Trace.WriteLine($"[Perf] display listener: {ex.Message}");
 }
 public static void SetLowRefresh(Activity activity, bool low)
 {
+if (Platform.BotControl.InBackground)
+return;
 try
 {
-PreferRefreshRate(activity, lowest: low || PerformanceGuard.Instance.IsPowerSaveMode);
+PreferRefreshRate(activity, lowest: low || PerformanceGuard.Instance.IsPowerSaveMode, targetFps: PerformanceGuard.EffectiveTargetFps);
 }
 catch (Exception ex)
 {
 System.Diagnostics.Trace.WriteLine($"[Perf] refresh rate: {ex.Message}");
 }
 }
-private static void PreferRefreshRate(Activity activity, bool lowest)
+private static void PreferRefreshRate(Activity activity, bool lowest, int targetFps = 0)
 {
 Display? display = OperatingSystem.IsAndroidVersionAtLeast(30) ? activity.Display : activity.WindowManager?.DefaultDisplay;
 Window? window = activity.Window;
@@ -85,33 +130,71 @@ return;
 Display.Mode? current = display.GetMode();
 if (current is not null)
 CurrentDisplayRefreshRateHz = current.RefreshRate;
-Display.Mode? best = display.GetSupportedModes()?
+Display.Mode[]? modes = display.GetSupportedModes()?
 .Where(m => current is null || (m.PhysicalWidth == current.PhysicalWidth && m.PhysicalHeight == current.PhysicalHeight))
-.Where(m => !lowest || m.RefreshRate >= 59f)
-.OrderBy(m => lowest ? m.RefreshRate : -m.RefreshRate)
+.ToArray();
+if (modes is null || modes.Length == 0)
+return;
+MaxSupportedRefreshRateHz = modes.Max(m => m.RefreshRate);
+Display.Mode? FindNear(float hz) => modes
+.Where(m => Math.Abs(m.RefreshRate - hz) <= 1.5f)
+.OrderBy(m => Math.Abs(m.RefreshRate - hz))
 .FirstOrDefault();
+Display.Mode? best;
+if (lowest)
+{
+best = modes.Where(m => m.RefreshRate >= 59f).OrderBy(m => m.RefreshRate).FirstOrDefault()
+?? modes.OrderByDescending(m => m.RefreshRate).FirstOrDefault();
+}
+else if (targetFps == 30)
+{
+best = FindNear(60f) ?? FindNear(30f) ?? FindNear(120f)
+?? modes.Where(m => m.RefreshRate >= 59f).OrderBy(m => m.RefreshRate).FirstOrDefault();
+}
+else if (targetFps == 45)
+{
+best = FindNear(90f) ?? FindNear(120f)
+?? modes.Where(m => m.RefreshRate >= 59f).OrderByDescending(m => m.RefreshRate).FirstOrDefault();
+}
+else if (targetFps == 60)
+{
+best = FindNear(60f) ?? FindNear(120f)
+?? modes.Where(m => m.RefreshRate >= 59f && Math.Abs(m.RefreshRate - 90f) > 1.5f).OrderByDescending(m => m.RefreshRate).FirstOrDefault()
+?? modes.OrderByDescending(m => m.RefreshRate).FirstOrDefault();
+}
+else if (targetFps >= 90)
+{
+best = FindNear(90f) ?? FindNear(120f)
+?? modes.Where(m => m.RefreshRate >= 89f).OrderBy(m => m.RefreshRate).FirstOrDefault()
+?? modes.OrderByDescending(m => m.RefreshRate).FirstOrDefault();
+}
+else
+{
+best = modes.OrderByDescending(m => m.RefreshRate).FirstOrDefault();
+}
 if (best is null)
 return;
 CurrentDisplayRefreshRateHz = best.RefreshRate;
 WindowManagerLayoutParams attrs = window.Attributes!;
+if (attrs.PreferredDisplayModeId == best.ModeId && Math.Abs(attrs.PreferredRefreshRate - best.RefreshRate) < 0.5f)
+return;
+_lastModeSetTick = System.Environment.TickCount64;
 attrs.PreferredDisplayModeId = best.ModeId;
 attrs.PreferredRefreshRate = best.RefreshRate;
 window.Attributes = attrs;
-System.Diagnostics.Trace.WriteLine($"[Perf] display mode {best.ModeId}: {best.PhysicalWidth}x{best.PhysicalHeight} @ {best.RefreshRate:0} Hz");
+System.Diagnostics.Trace.WriteLine($"[Perf] display mode {best.ModeId}: {best.PhysicalWidth}x{best.PhysicalHeight} @ {best.RefreshRate:0} Hz (targetFps={targetFps})");
 }
 private sealed class DisplayListener : Java.Lang.Object, DisplayManager.IDisplayListener
 {
 public void OnDisplayAdded(int displayId) { }
 public void OnDisplayChanged(int displayId)
 {
+if (System.Environment.TickCount64 - _lastModeSetTick < 500)
+return;
 Activity? activity = MainActivity.Current;
 if (activity is null)
 return;
-activity.RunOnUiThread(() =>
-{
-RefreshActive(activity);
-FramePacingController.Instance.ApplyWindowRefreshRate();
-});
+activity.RunOnUiThread(() => RefreshActive(activity));
 }
 public void OnDisplayRemoved(int displayId) { }
 }

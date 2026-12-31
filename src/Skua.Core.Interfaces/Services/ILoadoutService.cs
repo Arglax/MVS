@@ -11,6 +11,6 @@ List<LoadoutProfile> Loadouts { get; }
 bool SaveLoadout(LoadoutProfile loadout);
 void DeleteLoadout(LoadoutProfile loadout);
 void Refresh();
-Task<List<string>> EquipLoadoutAsync(LoadoutProfile loadout);
+Task<List<string>> EquipLoadoutAsync(LoadoutProfile loadout, bool applyEnhancements = true);
 LoadoutProfile CreateFromCurrentEquipped(string name);
 }

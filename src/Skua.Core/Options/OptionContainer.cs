@@ -9,6 +9,7 @@ public List<IOption> Options { get; } = new List<IOption>();
 public Dictionary<string, List<IOption>> MultipleOptions { get; } = new();
 public Dictionary<IOption, string> OptionValues { get; } = new();
 public virtual string OptionsFile { get; set; } = string.Empty;
+public bool SilentConfigure { get; set; }
 private readonly List<string> _resetNotices = new();
 public IReadOnlyList<string> ResetNotices => _resetNotices;
 public OptionContainer(IDialogService dialogService)
@@ -69,6 +70,8 @@ public void Configure()
 {
 SetDefaults();
 Load();
+if (SilentConfigure)
+return;
 _dialogService.ShowDialog(this, SaveOptions);
 }
 private void SaveOptions(IOptionContainerViewModel vm)

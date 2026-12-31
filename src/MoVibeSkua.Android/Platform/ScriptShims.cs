@@ -141,6 +141,14 @@ public const string Source = """
                     return global::System.Environment.MachineName;
                 }
             }
+            // Body of CoreBots.FindBestServer (rewritten by the compiler): times the AQW handshake on an open
+            // connection, one round trip, instead of the connect plus handshake (two), which read double.
+            public static async global::System.Threading.Tasks.Task<string> FindBestServer()
+            {
+                global::System.Collections.Generic.List<global::Skua.Core.Models.Servers.Server> servers =
+                    await global::Skua.Core.Interfaces.IScriptInterface.Instance.Servers.GetServers(true);
+                return await global::Skua.Core.Models.Servers.ServerLatencyTester.FindBestServerAsync(servers);
+            }
             public static global::System.Diagnostics.Process Open(string target)
             {
                 global::Skua.Core.Utils.Link.OpenBrowser((target ?? string.Empty).Trim().Trim('"'));

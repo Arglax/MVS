@@ -7,7 +7,8 @@
             "Show Your Skill Animations Only", "Disable Weapon Animations", "Hide Ground Items"]],
         ["Screen", ["Disable Quest Popup", "Disable Damage Numbers", "Visual Skill CDs", "Show Monster Type"]]
     ];
-    const CYCLES = new Set(["Mobile Controls", "Mobile UI Size", "Max FPS", "Crowd Mode"]);
+    const RENDERER_OPTION = "Graphics renderer";
+    const CYCLES = new Set(["Mobile Controls", "Mobile UI Size", "Max FPS", "Crowd Mode", RENDERER_OPTION]);
     function call(name, ...args) {
         try {
             const p = document.querySelector("ruffle-player");
@@ -74,8 +75,15 @@
     }
     function render() {
         const bd = root.querySelector(".bd");
-        if (!data) { bd.innerHTML = `<div class="none">The game's options show up once you are in the game.</div>`; return; }
         let html = "";
+        const renderer = window.SkuaBridge && window.SkuaBridge.rendererOptions;
+        if (renderer) {
+            html += `<h4>Performance</h4><div class="grid"><button class="t cy" data-n="${RENDERER_OPTION}">${RENDERER_OPTION}<span class="v">${esc(renderer.label())}</span></button></div>`;
+        }
+        if (!data) {
+            bd.innerHTML = html + `<div class="none">The game's options show up once you are in the game.</div>`;
+            return;
+        }
         for (const [title, names] of GROUPS) {
             const tiles = names.map(n => {
                 const v = value(n);
@@ -88,8 +96,12 @@
         bd.innerHTML = html || `<div class="none">This game version lists none of these options.</div>`;
     }
     function describe(name) {
-        const row = data && data.rows.find(r => r.n === name);
         const tip = root.querySelector(".tip");
+        if (name === RENDERER_OPTION) {
+            tip.textContent = "Graphics renderer: Applies when you reload the game view. Auto uses WebGL. WebGL compatibility uses a simpler GPU renderer. Canvas is the fallback for graphics issues.";
+            return;
+        }
+        const row = data && data.rows.find(r => r.n === name);
         tip.textContent = row && row.d ? name + ": " + row.d : name + (CYCLES.has(name) ? ": tap to step through its values." : "");
     }
     function open() {
@@ -115,6 +127,16 @@
             bd.addEventListener("click", e => {
                 const t = e.target.closest(".t");
                 if (!t || held) { held = false; return; }
+                if (t.dataset.n === RENDERER_OPTION) {
+                    const renderer = window.SkuaBridge && window.SkuaBridge.rendererOptions;
+                    if (renderer && renderer.cycle()) {
+                        render();
+                        describe(RENDERER_OPTION);
+                    } else {
+                        root.querySelector(".tip").textContent = "Could not save the renderer setting for the next reload.";
+                    }
+                    return;
+                }
                 const fresh = parse(call(APP + "GameOption", t.dataset.n));
                 if (fresh) data = fresh;
                 render();

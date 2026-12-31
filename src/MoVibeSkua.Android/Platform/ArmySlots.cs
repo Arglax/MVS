@@ -11,7 +11,7 @@ internal static class ArmySlot
 {
 public const string Theme = "@style/MyTheme.NoActionBar";
 public const ScreenOrientation Orientation = ScreenOrientation.SensorLandscape;
-public const ConfigChanges Changes = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Density;
+public const ConfigChanges Changes = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation | ConfigChanges.Density;
 }
 [Activity(Name = "com.arglax.movibeskua.Army2Activity", Label = "MVS 2", Process = ":army2", TaskAffinity = "com.arglax.movibeskua.army2",
 Theme = ArmySlot.Theme, Icon = "@mipmap/ic_launcher", Exported = false, LaunchMode = LaunchMode.SingleTask,

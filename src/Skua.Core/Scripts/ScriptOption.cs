@@ -41,11 +41,13 @@ if (recipient._reapplyShowFPS)
 recipient._reapplyShowFPS = false;
 try { recipient.Flash.SetGameObject("ui.mcFPS.visible", true); } catch { }
 }
-if (recipient.StreamerMode)
+if (recipient.StreamerMode && !HostInBackground)
 {
 Task.Run(async () =>
 {
 await Task.Delay(1000);
+if (HostInBackground)
+return;
 try
 {
 var rawMapName = recipient._lazyFlash.Value.GetGameObject<string>("world.strMapName") ?? "";
@@ -65,6 +67,7 @@ public static bool KeepLoggedIn = false;
 public static volatile bool ReloginAllowed = true;
 public static Action<bool>? UserAutoReloginChanged;
 public static volatile bool ReloginServerExplicitlyChosen;
+public static volatile bool HostInBackground;
 private void ScriptStopped(ScriptOption recipient, ScriptStoppedMessage message)
 {
 recipient.AutoRelogin = KeepLoggedIn && ReloginAllowed;
@@ -199,6 +202,8 @@ public static string StreamerName = "VibeSkuaUser";
 public static string StreamerGuild = "Hidden";
 public static Func<string, string>? DisplayMask;
 public static string Mask(string? text) => text is null ? string.Empty : DisplayMask?.Invoke(text) ?? text;
+public static Func<string, string>? DisplayUnmask;
+public static string Unmask(string? text) => text is null ? string.Empty : DisplayUnmask?.Invoke(text) ?? text;
 public static bool NameTagsDrawnByHost = false;
 private string _originalName = string.Empty;
 private string _originalGuild = string.Empty;
@@ -225,20 +230,39 @@ _streamerModeCts = new CancellationTokenSource();
 var token = _streamerModeCts.Token;
 Task.Run(async () =>
 {
+string? lastCleanMap = null;
+bool hidGold = false;
+int goldTick = 0;
 while (!token.IsCancellationRequested)
 {
+if (HostInBackground)
+{
+hidGold = false;
+lastCleanMap = null;
+try { await Task.Delay(1500, token); } catch (OperationCanceledException) { break; }
+continue;
+}
 try
 {
 var flash = _lazyFlash.Value;
 if (flash == null) return;
+if (!flash.IsWorldLoaded)
+{
+hidGold = false;
+lastCleanMap = null;
+await Task.Delay(1500, token);
+continue;
+}
 if (!NameTagsDrawnByHost)
 {
 flash.Call("setGameObject", "world.myAvatar.pMC.pname.ti.text", StreamerName);
 flash.Call("setGameObject", "world.myAvatar.pMC.pname.tg.text", StreamerGuild);
 flash.Call("setGameObject", "world.rootClass.ui.mcPortrait.strName.text", StreamerName);
-}
-if (!NameTagsDrawnByHost)
 flash.Call("setGameObject", "world.rootClass.ui.mcPortraitTarget.strName.text", "Hidden");
+}
+if (!hidGold || ++goldTick >= 5)
+{
+goldTick = 0;
 flash.Call("setGameObject", "world.rootClass.ui.mcInterface.mcGold.visible", false);
 flash.Call("setGameObject", "world.rootClass.ui.mcInterface.teGold.visible", false);
 flash.Call("setGameObject", "world.rootClass.ui.mcInterface.teCoins.visible", false);
@@ -246,6 +270,8 @@ flash.Call("setGameObject", "world.rootClass.ui.mcInterface.strGold.visible", fa
 flash.Call("setGameObject", "world.rootClass.ui.mcInterface.strCoins.visible", false);
 flash.Call("setGameObject", "world.rootClass.ui.mcInterface.txtGold.visible", false);
 flash.Call("setGameObject", "world.rootClass.ui.mcInterface.txtCoins.visible", false);
+hidGold = true;
+}
 if (!NameTagsDrawnByHost)
 {
 flash.Call("setGameObject", "world.rootClass.ui.nc.visible", false);
@@ -258,11 +284,15 @@ if (!string.IsNullOrEmpty(rawMapName) && rawMapName != "null")
 var cleanMapName = rawMapName.Length > 1
 ? char.ToUpper(rawMapName[0]) + rawMapName.Substring(1).ToLower()
 : rawMapName.ToUpper();
+if (!string.Equals(cleanMapName, lastCleanMap, StringComparison.Ordinal))
+{
 flash.Call("setGameObject", "ui.mcInterface.areaList.title.t1.text", cleanMapName);
+lastCleanMap = cleanMapName;
+}
 }
 }
 catch { }
-await Task.Delay(500, token);
+try { await Task.Delay(2000, token); } catch (OperationCanceledException) { break; }
 }
 }, token);
 }

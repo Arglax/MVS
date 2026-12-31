@@ -19,21 +19,6 @@ if (Skills.Count == 0)
 return (-1, -1);
 int skill = Skills[_index];
 int index = _index;
-try
-{
-if (_flash != null)
-{
-bool isOk = _flash.GetGameObject<bool>($"world.actions.active[{skill}].isOK");
-bool canUse = _flash.Call<bool>("canUseSkill", skill);
-if (isOk && !canUse)
-{
-return (index, skill);
-}
-}
-}
-catch
-{
-}
 ++_index;
 if (_index >= Skills.Count)
 _index = 0;

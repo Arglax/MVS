@@ -317,8 +317,9 @@ try
 {
 RunOnUi(() =>
 {
+string shownMaster = Skua.Core.Scripts.ScriptOption.Mask(master);
 bool? keepSuspended = _dialogs?.ShowMessageBox(
-$"A script started while this account was following {master}.\n\n" +
+$"A script started while this account was following {shownMaster}.\n\n" +
 "Following is now SUSPENDED and will resume automatically when the script stops.\n\n" +
 "Yes - keep it suspended (resume after the script)\n" +
 "No - stop following entirely",

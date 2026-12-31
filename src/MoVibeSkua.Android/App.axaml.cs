@@ -80,6 +80,47 @@ Trace.WriteLine($"[Unobserved] {e.Exception}");
 e.SetObserved();
 };
 Skua.App.Avalonia.AppStartup.AppFeatures.DeveloperTools = Platform.DevMode.IsOn;
+Skua.Shared.Avalonia.Controls.PropertyGridControl.ShowCollectionOverlay = (title, control) =>
+{
+Modal.Show(close =>
+{
+var header = new Avalonia.Controls.TextBlock
+{
+Text = title,
+FontSize = 16,
+FontWeight = Avalonia.Media.FontWeight.SemiBold,
+TextWrapping = Avalonia.Media.TextWrapping.Wrap
+};
+var closeBtn = new Avalonia.Controls.Button
+{
+Content = "Close",
+MinWidth = 80,
+HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+Classes = { "skua-button", "skua-primary" }
+};
+closeBtn.Click += (_, _) => close(string.Empty);
+var layout = new Avalonia.Controls.Grid
+{
+RowDefinitions = new Avalonia.Controls.RowDefinitions("Auto,*,Auto"),
+RowSpacing = 10,
+Margin = new Avalonia.Thickness(16)
+};
+Avalonia.Controls.Grid.SetRow(header, 0);
+Avalonia.Controls.Grid.SetRow(control, 1);
+Avalonia.Controls.Grid.SetRow(closeBtn, 2);
+layout.Children.Add(header);
+layout.Children.Add(control);
+layout.Children.Add(closeBtn);
+return new Avalonia.Controls.Border
+{
+Child = layout,
+VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch,
+Margin = new Avalonia.Thickness(8, 24),
+Classes = { "mobile-dialog" }
+};
+});
+return true;
+};
 ServiceCollection services = new();
 services.AddCommonServices();
 services.AddCompiler();
@@ -99,9 +140,10 @@ services.AddSingleton<IProcessService, AndroidProcessService>();
 services.AddSingleton(_ => new RuffleHost(new RuffleHostOptions
 {
 Port = 47911,
-Quality = "high",
+Quality = Platform.DeviceProfile.Current.IsLegacyWebView ? "low" : "high",
 MaxPixelRatio = ViewModels.GraphicsViewModel.StartupPixelRatio(),
 PreferredRenderer = "webgl",
+LegacyWebView = Platform.DeviceProfile.Current.IsLegacyWebView,
 TouchListRowHeight = Platform.DeviceProfile.Current.IsPhone ? 60 : 0,
 EngineMemory = Diagnostics.SelfTest.EngineMemory() is { Length: > 0 } engineMemory ? engineMemory : "fork",
 CacheDirectory = System.IO.Path.Combine(global::Android.App.Application.Context.CacheDir!.AbsolutePath, "mvs-game-cache")
@@ -110,14 +152,18 @@ services.AddSingleton<RuffleFlashUtil>();
 services.AddSingleton<IFlashUtil>(s => s.GetRequiredService<RuffleFlashUtil>());
 services.AddSingleton<SkuaStartupHandler>();
 services.AddSingleton(PerformanceGuard.Instance);
+services.AddSingleton(Input.GamepadService.Instance);
 services.AddSingleton<ViewModels.GraphicsViewModel>();
+services.AddSingleton<ViewModels.GamepadSettingsViewModel>();
 services.AddSingleton<ShellViewModel>();
 services.AddSingleton<LoginViewModel>();
 services.AddSingleton<ViewModels.ScheduledLoginViewModel>();
 Skua.App.Avalonia.AppStartup.Services.AddSkuaMainAppViewModels(services);
 Skua.Core.Scripts.ScriptOption.StreamerName = ShellViewModel.StreamerName;
 Skua.Core.Scripts.ScriptOption.StreamerGuild = $"< {ShellViewModel.StreamerGuild} >";
+Skua.Core.Scripts.ScriptOption.NameTagsDrawnByHost = true;
 Skua.Core.Scripts.ScriptOption.DisplayMask = Platform.Streamer.Mask;
+Skua.Core.Scripts.ScriptOption.DisplayUnmask = Platform.Streamer.Unmask;
 Ioc.Default.ConfigureServices(services.BuildServiceProvider());
 PluginWindow.PageHost = (MobileWindowService)Ioc.Default.GetRequiredService<IWindowService>();
 Task.Run(() =>
@@ -157,6 +203,7 @@ flash.Host.Control.Connected += () =>
 PerformanceGuard.Instance.ApplyFramePacing();
 PerformanceGuard.Instance.SyncPageState();
 Services.AudioFocusWatcher.SyncToPage();
+ArmyMemory.OnPageConnected();
 };
 Services.SystemProxyWatcher.Start(global::Android.App.Application.Context, flash.Host);
 Services.AudioFocusWatcher.Start(global::Android.App.Application.Context);
@@ -167,12 +214,21 @@ _ = Ioc.Default.GetRequiredService<IScriptInterface>();
 ViewModels.LoginViewModel.ApplyAutoRelogin(ViewModels.LoginViewModel.AutoReloginSaved);
 Diagnostics.ScriptProblems.Start();
 Diagnostics.RunNotifier.Start();
+try
+{
+_ = Ioc.Default.GetRequiredService<Skua.Shared.Avalonia.ViewModels.ScriptSchedulerViewModel>();
+}
+catch (Exception ex)
+{
+Trace.WriteLine($"[Startup] Scheduler: {ex}");
+}
 Bot.AutoEnhance.Install();
 Services.ThermalMonitor.Start();
 ScriptStatusOverlay.Start();
 Platform.BotControl.Start();
 DispatcherTimer.RunOnce(() =>
 {
+KeepAliveService.StartupDone = true;
 try
 {
 if (Army.IsFirst)

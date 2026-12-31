@@ -137,6 +137,25 @@ VerticalAlignment = VerticalAlignment.Stretch
 };
 Grid.SetRow(splitter, 0);
 Grid.SetColumn(splitter, 1);
+Window? owner = TopLevel.GetTopLevel(this) as Window;
+if (owner == null && ShowCollectionOverlay is { } showOverlay)
+{
+Grid mobileContent = new()
+{
+RowDefinitions = new RowDefinitions("180,*"),
+RowSpacing = 8,
+Margin = new Thickness(4)
+};
+content.Children.Clear();
+Grid.SetRow(entriesList, 0);
+Grid.SetColumn(entriesList, 0);
+Grid.SetRow(selectedItemProperties, 1);
+Grid.SetColumn(selectedItemProperties, 0);
+mobileContent.Children.Add(entriesList);
+mobileContent.Children.Add(selectedItemProperties);
+if (showOverlay($"{row.Name} - Collection", mobileContent))
+return;
+}
 Button closeButton = new()
 {
 Content = "Close",
@@ -164,7 +183,6 @@ editor.KeyDown += (_, args) =>
 if (args.Key == Key.Escape)
 editor.Close();
 };
-Window? owner = TopLevel.GetTopLevel(this) as Window;
 if (owner != null)
 editor.Show(owner);
 else
@@ -193,6 +211,7 @@ catch
 return item.ToString() ?? item.GetType().Name;
 }
 }
+public static Func<string, Control, bool>? ShowCollectionOverlay { get; set; }
 private void UpdateVisibility()
 {
 bool hasProps = _properties.Count > 0;

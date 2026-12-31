@@ -60,6 +60,13 @@ private string? _targetInfo;
 public bool IsHunting { get; private set; }
 private int _lastTargetMapID = -1;
 private int _failedAttacks;
+private bool StillInFight(string? cell) =>
+Player.Alive && (string.IsNullOrEmpty(cell) || string.Equals(Player.Cell, cell, StringComparison.OrdinalIgnoreCase));
+private void WaitForRespawn(CancellationToken token)
+{
+for (int i = 0; i < 100 && !Player.Alive && !token.IsCancellationRequested; i++)
+Thread.Sleep(200);
+}
 private bool AttackNoted(int mapID)
 {
 bool ok = Combat.Attack(mapID);
@@ -340,6 +347,7 @@ if (Player.Cell != monster.Cell && !token.IsCancellationRequested)
 {
 if (Environment.TickCount - _lastHuntTick < Options.HuntDelay)
 Thread.Sleep(Options.HuntDelay - Environment.TickCount + _lastHuntTick);
+WaitForRespawn(token);
 Map.Jump(monster.Cell, "Left");
 _lastHuntTick = Environment.TickCount;
 }
@@ -347,7 +355,7 @@ _lastHuntTick = Environment.TickCount;
 if (Monsters.Exists(currentTarget.Value) && !token.IsCancellationRequested)
 {
 Monster? targetMonster = Monsters.MapMonsters.FirstOrDefault(m => m.MapID == currentTarget.Value);
-while (targetMonster?.HP > 0 && !token.IsCancellationRequested)
+while (targetMonster?.HP > 0 && !token.IsCancellationRequested && StillInFight(targetMonster.Cell))
 {
 AttackNoted(currentTarget.Value);
 Thread.Sleep(Options.ActionDelay);
@@ -380,13 +388,14 @@ if (Player.Cell != cell && !token.IsCancellationRequested)
 {
 if (Environment.TickCount - _lastHuntTick < Options.HuntDelay)
 Thread.Sleep(Options.HuntDelay - Environment.TickCount + _lastHuntTick);
+WaitForRespawn(token);
 Map.Jump(cell, "Left");
 _lastHuntTick = Environment.TickCount;
 }
 if (Monsters.Exists(_targetMapID) && !token.IsCancellationRequested)
 {
 Monster? targetMonster = Monsters.MapMonsters.FirstOrDefault(m => m.MapID == _targetMapID);
-while (targetMonster?.HP > 0 && !token.IsCancellationRequested)
+while (targetMonster?.HP > 0 && !token.IsCancellationRequested && StillInFight(targetMonster.Cell))
 {
 AttackNoted(_targetMapID);
 Thread.Sleep(Options.ActionDelay);
@@ -415,6 +424,7 @@ if (Player.Cell != cell && !token.IsCancellationRequested)
 {
 if (Environment.TickCount - _lastHuntTick < Options.HuntDelay)
 Thread.Sleep(Options.HuntDelay - Environment.TickCount + _lastHuntTick);
+WaitForRespawn(token);
 Map.Jump(cell, "Left");
 _lastHuntTick = Environment.TickCount;
 }
@@ -455,6 +465,7 @@ if (Player.Cell != cell)
 {
 if (Environment.TickCount - _lastHuntTick < Options.HuntDelay)
 Thread.Sleep(Options.HuntDelay - Environment.TickCount + _lastHuntTick);
+WaitForRespawn(token);
 Map.Jump(cell, "Left");
 _lastHuntTick = Environment.TickCount;
 }

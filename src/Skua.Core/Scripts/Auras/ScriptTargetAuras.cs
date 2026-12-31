@@ -1,6 +1,7 @@
 using Newtonsoft.Json;
 using Skua.Core.Interfaces;
 using Skua.Core.Models.Auras;
+using Skua.Core.Models.Monsters;
 namespace Skua.Core.Scripts;
 public partial class ScriptTargetAuras : IScriptTargetAuras
 {
@@ -17,7 +18,10 @@ public List<Aura> Auras
 {
 get
 {
-int mapId = Player.Target?.MapID ?? 0;
+Monster? target = Player.Target;
+int mapId = target?.MapID ?? 0;
+if (mapId <= 0)
+return new List<Aura>();
 string? auraData = Flash.Call("GetMonsterAuraByID", mapId);
 if (string.IsNullOrWhiteSpace(auraData))
 return new List<Aura>();
@@ -48,12 +52,10 @@ return new();
 }
 public AuraSnapshot? GetAuraSnapshot(string auraName) =>
 Snapshots.FirstOrDefault(a => a.Name.Equals(auraName, StringComparison.OrdinalIgnoreCase)
-&& (a.Persistent || a.Duration <= 0 || a.RemainingTime > 0.05));
+&& AuraExpiry.SnapshotActive(a));
 public int GetAuraStacks(string auraName) => GetAuraSnapshot(auraName)?.Stacks ?? 0;
-public Aura? GetAura(string auraName)
-{
-return Auras.FirstOrDefault(a => a.Name.Equals(auraName, StringComparison.OrdinalIgnoreCase));
-}
+internal List<Aura> ActiveAuras => AuraExpiry.Active(Auras, () => Snapshots);
+public Aura? GetAura(string auraName) => AuraExpiry.Find(Auras, auraName, () => Snapshots);
 public bool HasActiveAura(string auraName)
 {
 return GetAura(auraName) != null;
@@ -66,22 +68,11 @@ public string GetMonsterAura(int monID)
 {
 return Flash.Call("GetMonsterAuraByID", monID) ?? "[]";
 }
-public float GetAuraValue(string auraName)
-{
-return Flash.Call<float>("GetAurasValue", nameof(SubjectType.Target), auraName);
-}
-public bool HasAnyActiveAura(params string[] auraNames)
-{
-return Flash.Call<bool>("HasAnyActiveAura", nameof(SubjectType.Target), string.Join(",", auraNames));
-}
+public float GetAuraValue(string auraName) => GetAura(auraName)?.Value ?? AuraExpiry.NotFoundValue;
+public bool HasAnyActiveAura(params string[] auraNames) => AuraExpiry.AnyActive(Auras, auraNames, () => Snapshots);
 public bool TryGetAura(string auraName, out Aura? aura)
 {
-if (HasActiveAura(auraName))
-{
 aura = GetAura(auraName);
-return true;
-}
-aura = null;
-return false;
+return aura != null;
 }
 }

@@ -28,10 +28,13 @@ public class TouchInventoryUI extends Module {
     }
     private static var tiUiOn:Boolean = true;
     private static var tiFilterOn:Boolean = true;
+    internal static var tiBagBig:Boolean = false;
+    private static var tiMenuBig:Boolean = false;
     override public function onFrame(game:*):void {
         if (!tiOn) {
             return;
         }
+        tiBagBig = mvsOpt(game, "mvsBagUi");
         tiUiOn = mvsOpt(game, "mvsInvUI");
         tiFilterOn = mvsOpt(game, "mvsInvFilter");
         if (!tiUiOn && !tiFilterOn) {
@@ -316,6 +319,7 @@ public class TouchInventoryUI extends Module {
             return;
         }
         var label:String = "Sort: " + TI_SORTS[tiSortIdx][0];
+        var size:int = tiBagBig ? 16 : 12;
         if (chip == null) {
             chip = new Sprite();
             chip.name = "mvsSort";
@@ -334,12 +338,16 @@ public class TouchInventoryUI extends Module {
             holder.addChild(chip);
         }
         var t:TextField = chip.getChildByName("t") as TextField;
+        if (Number(t.defaultTextFormat.size) != size) {
+            t.defaultTextFormat = new TextFormat("Arial", size, 0xFFFFFF, true);
+            t.text = "";
+        }
         if (t.text != label) {
             t.text = label;
             chip.graphics.clear();
             chip.graphics.lineStyle(1, 0x7C93B5, 1);
             chip.graphics.beginFill(0x10161F, 0.95);
-            chip.graphics.drawRoundRect(0, 0, t.width + 16, 21, 10, 10);
+            chip.graphics.drawRoundRect(0, 0, t.width + 16, Math.max(21, t.height + 3), 10, 10);
             chip.graphics.endFill();
         }
         chip.x = anchor.x + anchor.width + 6;
@@ -359,11 +367,16 @@ public class TouchInventoryUI extends Module {
         var chip:Sprite = e.currentTarget as Sprite;
         var holder:DisplayObjectContainer = chip.parent.parent;
         var menu:Sprite = holder.getChildByName("mvsSortMenu") as Sprite;
+        if (menu != null && tiMenuBig != tiBagBig) {
+            holder.removeChild(menu);
+            menu = null;
+        }
         if (menu == null) {
+            tiMenuBig = tiBagBig;
             menu = new Sprite();
             menu.name = "mvsSortMenu";
-            var w:Number = 110;
-            var h:Number = 26;
+            var w:Number = tiBagBig ? 150 : 110;
+            var h:Number = tiBagBig ? 36 : 26;
             menu.graphics.lineStyle(1, 0x7C93B5, 1);
             menu.graphics.beginFill(0x10161F, 0.97);
             menu.graphics.drawRoundRect(0, 0, w, TI_SORTS.length * h + 6, 10, 10);
@@ -380,7 +393,7 @@ public class TouchInventoryUI extends Module {
                 tf.selectable = false;
                 tf.mouseEnabled = false;
                 tf.autoSize = "left";
-                tf.defaultTextFormat = new TextFormat("Arial", 13, 0xFFFFFF, true);
+                tf.defaultTextFormat = new TextFormat("Arial", tiBagBig ? 17 : 13, 0xFFFFFF, true);
                 tf.text = TI_SORTS[i][0];
                 tf.x = 10;
                 tf.y = Math.round((h - tf.height) / 2);
@@ -543,6 +556,11 @@ public class TouchInventoryUI extends Module {
             }
             i++;
         }
+        if (tiBagBig) {
+            tiBigText(nameTf, rowH >= 50 ? 16 : (rowH >= 40 ? 15 : 13));
+            tiBigText(lvlTf, rowH >= 40 ? 15 : 13);
+            tiBigText(lvlLabel, rowH >= 40 ? 13 : 11);
+        }
         var right:Number = rowW - 6;
         if (lvlTf != null) {
             var colW:Number = Math.max(lvlLabel != null ? lvlLabel.textWidth : 0, lvlTf.textWidth) + 4;
@@ -667,6 +685,19 @@ public class TouchInventoryUI extends Module {
     };
     private static const TI_ENH_PLAIN:uint = 0x9EB3C8;
     private static const TI_CHIP_BORDER:Object = {dmg: 0xE57373, cp: 0x64B5F6, gold: 0xA1887F, rep: 0x81C784, exp: 0xBA68C8};
+    private function tiBigText(tf:TextField, size:Number):void {
+        if (tf == null || tf.length == 0) {
+            return;
+        }
+        if (Number(tf.getTextFormat(0, 1).size) < size) {
+            var f:TextFormat = tf.defaultTextFormat;
+            f.size = size;
+            tf.defaultTextFormat = f;
+            var all:TextFormat = new TextFormat();
+            all.size = size;
+            tf.setTextFormat(all);
+        }
+    }
     private function tiEnhColor(name:String):uint {
         return name != null && TI_ENH_COLORS[name] != null ? uint(TI_ENH_COLORS[name]) : TI_ENH_PLAIN;
     }

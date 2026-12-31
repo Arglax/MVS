@@ -75,15 +75,43 @@ public static int? NextFreeSlot(Context context)
 Dictionary<int, int> running = RunningClients(context);
 for (int slot = 2; slot <= MaxClients; slot++)
 {
-if (!running.ContainsKey(slot))
+if (slot != Slot && !running.ContainsKey(slot))
 return slot;
 }
 return null;
+}
+public const string ExtraStartInBackground = "mvs.army.startInBackground";
+public const string ExtraReturnToSlot = "mvs.army.returnToSlot";
+public const string ExtraIssuedAt = "mvs.army.issuedAt";
+public static bool IsFreshBackgroundStart(Intent? intent)
+{
+if (intent is null || !intent.GetBooleanExtra(ExtraStartInBackground, false))
+return false;
+if ((intent.Flags & ActivityFlags.LaunchedFromHistory) != 0)
+return false;
+long issuedAt = intent.GetLongExtra(ExtraIssuedAt, 0);
+long age = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - issuedAt;
+return issuedAt > 0 && age is >= -5000 and < 60_000;
 }
 public static void Open(Context context, int slot)
 {
 Intent intent = new(context, ActivityType(slot));
 intent.AddFlags(ActivityFlags.NewTask);
+context.StartActivity(intent);
+}
+public static void OpenInBackground(Context context, int slot, int returnToSlot)
+{
+Intent intent = new(context, ActivityType(slot));
+intent.AddFlags(ActivityFlags.NewTask | ActivityFlags.NoAnimation);
+intent.PutExtra(ExtraStartInBackground, true);
+intent.PutExtra(ExtraReturnToSlot, returnToSlot);
+intent.PutExtra(ExtraIssuedAt, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+context.StartActivity(intent);
+}
+public static void OpenNoAnim(Context context, int slot)
+{
+Intent intent = new(context, ActivityType(slot));
+intent.AddFlags(ActivityFlags.NewTask | ActivityFlags.ReorderToFront | ActivityFlags.NoAnimation);
 context.StartActivity(intent);
 }
 public static void Close(Context context, int slot)
@@ -110,15 +138,17 @@ KeepAliveService.Release(context, slot);
 }
 public sealed record ClientStatus(int Slot, bool LoggedIn, string Name, string Map, string Script, bool ScriptRunning,
 string RunAllId = "", string RunAll = "", string RunAllError = "");
-public sealed record Command(string Id, string Action, string Script, string Account, int[] Targets, long IssuedAt);
+public sealed record Command(string Id, string Action, string Script, string Account, int[] Targets, long IssuedAt,
+string Server = "", bool GoToHouse = false);
 public const string ActionStart = "start";
 public const string ActionStop = "stop";
 public const string ActionLogin = "login";
 private static string CommandPath => Path.Combine(StatusDirectory, "command.json");
-public static Command SendCommand(string action, string script, string account, IEnumerable<int> targets)
+public static Command SendCommand(string action, string script, string account, IEnumerable<int> targets,
+string server = "", bool goToHouse = false)
 {
 Command command = new(Guid.NewGuid().ToString("N"), action, script, account, new List<int>(targets).ToArray(),
-DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), server, goToHouse);
 string json = JsonSerializer.Serialize(command);
 lock (PublishGate)
 {
@@ -187,7 +217,7 @@ try
 {
 Directory.CreateDirectory(StatusDirectory);
 string path = StatusPath(status.Slot);
-string temp = path + ".tmp";
+string temp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
 File.WriteAllText(temp, json);
 File.Move(temp, path, true);
 _lastPublished = json;

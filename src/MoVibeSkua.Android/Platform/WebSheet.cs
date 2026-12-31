@@ -86,6 +86,12 @@ activity.RunOnUiThread(Remove);
 private const string PlayScript = "(function(){var n=0;var t=setInterval(function(){var p=document.querySelector('ruffle-embed,ruffle-object,ruffle-player');if(p){if(n===0)p.scrollIntoView({block:'center'});try{p.play&&p.play()}catch(e){}}if(++n>16)clearInterval(t)},400)})()";
 private sealed class SheetClient : WebViewClient
 {
+public override bool OnRenderProcessGone(AWebView? view, RenderProcessGoneDetail? detail)
+{
+Trace.WriteLine($"[WebSheet] renderer process gone (crashed={detail?.DidCrash()})");
+Close();
+return true;
+}
 public override void OnPageFinished(AWebView? view, string? url)
 {
 base.OnPageFinished(view, url);

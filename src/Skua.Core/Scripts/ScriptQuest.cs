@@ -101,6 +101,7 @@ private SynchronizedList<int> _registered = new();
 private Dictionary<int, int> _registeredRewards = new();
 private Dictionary<int, int> _questCompleteCooldowns = new();
 private Dictionary<int, int> _questAcceptCooldowns = new();
+private Dictionary<int, long> _questRecountNext = new();
 private readonly object _registeredLock = new();
 public IEnumerable<int> Registered
 {
@@ -386,6 +387,7 @@ foreach (int id in ids)
 _registeredRewards.Remove(id);
 _questCompleteCooldowns.Remove(id);
 _questAcceptCooldowns.Remove(id);
+_questRecountNext.Remove(id);
 }
 }
 OnPropertyChanged(nameof(Registered));
@@ -399,6 +401,7 @@ _registered.Clear();
 _registeredRewards.Clear();
 _questCompleteCooldowns.Clear();
 _questAcceptCooldowns.Clear();
+_questRecountNext.Clear();
 }
 OnPropertyChanged(nameof(Registered));
 WeakReferenceMessenger.Default.Send(new PropertyChangedMessage<IEnumerable<int>>(this, nameof(Registered), Registered, Registered));
@@ -493,7 +496,7 @@ _cachedTree = null;
 await Wait.ForTrueAsync(() => IsInProgress(quest), 20, token: token);
 await Task.Delay(Options.ActionDelay, token);
 }
-if (!CanComplete(quest))
+if (!CanComplete(quest) && !_RecountHeldItems(quest))
 continue;
 Quest? questData = Tree.Find(q => q.ID == quest);
 if (questData == null)
@@ -525,6 +528,40 @@ await Task.Delay(Options.ActionDelay, token);
 _lastComplete = Environment.TickCount;
 break;
 }
+}
+private bool _RecountHeldItems(int id)
+{
+lock (_registeredLock)
+{
+if (_questRecountNext.TryGetValue(id, out long next) && Environment.TickCount64 < next)
+return false;
+_questRecountNext[id] = Environment.TickCount64 + 3000;
+}
+Quest? quest = Tree.Find(q => q.ID == id);
+if (quest is null || quest.Status != "p")
+return false;
+List<ItemBase> items;
+try { items = quest.Requirements; }
+catch { return false; }
+if (items.Count == 0)
+return false;
+foreach (ItemBase item in items)
+{
+if (Flash.GetGameObject<int>($"world.invTree.{item.ID}.iQty") < item.Quantity)
+return false;
+}
+if (Flash.CallGameFunction<int>("world.maximumQuestTurnIns", id) <= 0)
+{
+lock (_registeredLock)
+_questRecountNext[id] = Environment.TickCount64 + 30000;
+return false;
+}
+Flash.CallGameFunction("world.checkAllQuestStatus", id);
+_cachedTree = null;
+if (!CanComplete(id))
+return false;
+System.Diagnostics.Trace.WriteLine($"[Quests] quest {id}: items already held, counted again: complete");
+return true;
 }
 public void LoadCachedQuests()
 {

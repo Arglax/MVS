@@ -34,7 +34,7 @@ catch (Exception ex)
 {
 System.Diagnostics.Trace.WriteLine($"[Thermal] {ex.Message}");
 }
-_handler?.PostDelayed(Poll, PollMs);
+_handler?.PostDelayed(Poll, Platform.BotControl.InBackground ? 30_000 : PollMs);
 }
 private static void Report()
 {

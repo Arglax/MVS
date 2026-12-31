@@ -1,0 +1,214 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vms="clr-namespace:Skua.Shared.Avalonia.ViewModels;assembly=Skua.Shared.Avalonia"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="MoVibeSkua.Android.Views.MobileSchedulerView"
+             x:DataType="vms:ScriptSchedulerViewModel"
+             x:Name="Root">
+    <UserControl.Styles>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.queue-card">
+            <Setter Property="Background" Value="#2A1D10" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AqwTrimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="10,8,6,6" />
+        </Style>
+        <Style Selector="Border.queue-card.running">
+            <Setter Property="BorderBrush" Value="#F7C948" />
+            <Setter Property="BorderThickness" Value="2" />
+        </Style>
+        <Style Selector="TextBlock.done">
+            <Setter Property="Foreground" Value="#9A8B70" />
+        </Style>
+        <Style Selector="Border.status-chip">
+            <Setter Property="Background" Value="#33A89E8C" />
+            <Setter Property="BorderBrush" Value="#807A7060" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="7,3" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.status-chip > TextBlock">
+            <Setter Property="Foreground" Value="#C8BFAE" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="MaxLines" Value="2" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="Border.status-chip.running">
+            <Setter Property="Background" Value="#33F7C948" />
+            <Setter Property="BorderBrush" Value="#F7C948" />
+        </Style>
+        <Style Selector="Border.status-chip.running > TextBlock">
+            <Setter Property="Foreground" Value="#FFD866" />
+        </Style>
+        <Style Selector="Border.status-chip.done">
+            <Setter Property="Background" Value="#3348B060" />
+            <Setter Property="BorderBrush" Value="#48B060" />
+        </Style>
+        <Style Selector="Border.status-chip.done > TextBlock">
+            <Setter Property="Foreground" Value="#7FD88F" />
+        </Style>
+        <Style Selector="Border.status-chip.stopped">
+            <Setter Property="Background" Value="#33E0902A" />
+            <Setter Property="BorderBrush" Value="#E0902A" />
+        </Style>
+        <Style Selector="Border.status-chip.stopped > TextBlock">
+            <Setter Property="Foreground" Value="#F0B060" />
+        </Style>
+        <Style Selector="Border.status-chip.problem">
+            <Setter Property="Background" Value="#33E05050" />
+            <Setter Property="BorderBrush" Value="#E05050" />
+        </Style>
+        <Style Selector="Border.status-chip.problem > TextBlock">
+            <Setter Property="Foreground" Value="#FF8A80" />
+        </Style>
+        <Style Selector="Button.row-action">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="#F7C948" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.row-action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#F7C948" />
+        </Style>
+        <Style Selector="Button.row-action:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AqwActiveBrush}" />
+            <Setter Property="Foreground" Value="#FFF4C0" />
+        </Style>
+        <Style Selector="Button.row-action:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#5A4A30" />
+        </Style>
+        <Style Selector="Button.row-action.remove">
+            <Setter Property="Foreground" Value="#FF8A80" />
+        </Style>
+        <Style Selector="Button.row-action.remove:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="#FF8A80" />
+        </Style>
+    </UserControl.Styles>
+    <ThemeVariantScope RequestedThemeVariant="Dark">
+        <Border Classes="aqw-page">
+            <Grid Margin="10,8,10,8" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
+                <Button Grid.Row="0" Classes="guide-action" HorizontalAlignment="Stretch" Command="{Binding ToggleQueueCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <materialIcons:MaterialIcon Kind="PlayCircleOutline" Width="18" Height="18" IsVisible="{Binding !IsRunningQueue}" />
+                        <materialIcons:MaterialIcon Kind="StopCircleOutline" Width="18" Height="18" IsVisible="{Binding IsRunningQueue}" />
+                        <TextBlock Text="{Binding ToggleQueueText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="6">
+                    <Button Grid.Column="0" Classes="guide-jump" HorizontalAlignment="Stretch" Command="{Binding OpenScriptRepoCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <materialIcons:MaterialIcon Kind="Plus" Width="16" Height="16" />
+                            <TextBlock Text="Add scripts" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Button>
+                    <Grid Grid.Column="1" ColumnDefinitions="*,*" ColumnSpacing="6">
+                        <Button Grid.Column="0" Classes="guide-jump" HorizontalAlignment="Stretch" Padding="2,4" Command="{Binding LoadPlaylistCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <materialIcons:MaterialIcon Kind="FolderOpenOutline" Width="15" Height="15" />
+                                <TextBlock Text="Load" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="1" Classes="guide-jump" HorizontalAlignment="Stretch" Padding="2,4" Command="{Binding SavePlaylistCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <materialIcons:MaterialIcon Kind="ContentSave" Width="15" Height="15" />
+                                <TextBlock Text="Save" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Grid>
+                <TextBlock Grid.Row="2" Text="{Binding QueueSummary}" Foreground="#F7C948" FontSize="13" FontWeight="SemiBold"
+                           TextWrapping="Wrap" />
+                <ListBox Grid.Row="3"
+                         x:Name="QueueList"
+                         ItemsSource="{Binding ScriptQueue}"
+                         ContainerPrepared="QueueList_ContainerPrepared"
+                         ContainerIndexChanged="QueueList_ContainerIndexChanged"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Padding="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vms:ScriptItemViewModel">
+                            <Border Classes="queue-card" Classes.running="{Binding IsRunning}">
+                                <Grid RowDefinitions="Auto,Auto" RowSpacing="4">
+                                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,4,0">
+                                        <TextBlock Grid.Column="0" Text="{Binding $parent[ListBoxItem].Tag, StringFormat='{}{0} · '}"
+                                                   FontSize="14" FontWeight="Bold" Foreground="#C8B89A" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14" FontWeight="Bold" Foreground="#FFD866"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                   Classes.done="{Binding IsDone}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Duration}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                   FontFamily="JetBrains Mono,Consolas,Courier New,monospace" FontSize="12" Foreground="#EAD9A8"
+                                                   Classes.done="{Binding IsDone}" />
+                                    </Grid>
+                                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                        <Border Grid.Column="0" Classes="status-chip"
+                                                Classes.running="{Binding IsRunning}"
+                                                Classes.done="{Binding IsDone}"
+                                                Classes.stopped="{Binding IsStopped}"
+                                                Classes.problem="{Binding IsProblem}">
+                                            <TextBlock Text="{Binding Status}" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center"
+                                                    IsEnabled="{Binding #Root.((vms:ScriptSchedulerViewModel)DataContext).IsRunningQueue, Converter={x:Static BoolConverters.Not}}">
+                                            <Button Classes="row-action"
+                                                    Command="{Binding #Root.((vms:ScriptSchedulerViewModel)DataContext).MoveScriptUpCommand}" CommandParameter="{Binding}">
+                                                <materialIcons:MaterialIcon Kind="ArrowUp" Width="20" Height="20" />
+                                            </Button>
+                                            <Button Classes="row-action"
+                                                    Command="{Binding #Root.((vms:ScriptSchedulerViewModel)DataContext).MoveScriptDownCommand}" CommandParameter="{Binding}">
+                                                <materialIcons:MaterialIcon Kind="ArrowDown" Width="20" Height="20" />
+                                            </Button>
+                                            <Button Classes="row-action"
+                                                    Command="{Binding #Root.((vms:ScriptSchedulerViewModel)DataContext).EditScriptConfigCommand}" CommandParameter="{Binding}">
+                                                <materialIcons:MaterialIcon Kind="TuneVariant" Width="20" Height="20" />
+                                            </Button>
+                                            <Button Classes="row-action remove"
+                                                    Command="{Binding #Root.((vms:ScriptSchedulerViewModel)DataContext).RemoveScriptCommand}" CommandParameter="{Binding}">
+                                                <materialIcons:MaterialIcon Kind="Close" Width="20" Height="20" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Grid.Row="3" Classes="page-sub" Text="The playlist is empty. Add scripts to queue them."
+                           HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="12,0"
+                           IsVisible="{Binding !ScriptQueue.Count}" />
+            </Grid>
+        </Border>
+    </ThemeVariantScope>
+</UserControl>

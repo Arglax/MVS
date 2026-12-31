@@ -378,7 +378,14 @@
                             </MenuItem.Icon>
                         </MenuItem>
                         <Separator />
-                        <MenuItem Header="Set custom scripts folder..." Command="{Binding AddCustomFolderCommand}">
+                        <MenuItem Header="Set custom scripts folder..." Command="{Binding AddCustomFolderCommand}"
+                                  IsVisible="{x:Static shared:Platform.IsDesktop}">
+                            <MenuItem.Icon>
+                                <materialIcons:MaterialIcon Kind="FolderPlus" Width="14" Height="14" />
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Import scripts folder..." Command="{Binding AddCustomFolderCommand}"
+                                  IsVisible="{x:Static shared:Platform.IsAndroid}">
                             <MenuItem.Icon>
                                 <materialIcons:MaterialIcon Kind="FolderPlus" Width="14" Height="14" />
                             </MenuItem.Icon>
@@ -388,7 +395,14 @@
                                 <materialIcons:MaterialIcon Kind="FolderRemove" Width="14" Height="14" />
                             </MenuItem.Icon>
                         </MenuItem>
-                        <MenuItem Header="Load a script file..." Command="{Binding LoadLocalScriptCommand}">
+                        <MenuItem Header="Load a script file..." Command="{Binding LoadLocalScriptCommand}"
+                                  IsVisible="{x:Static shared:Platform.IsDesktop}">
+                            <MenuItem.Icon>
+                                <materialIcons:MaterialIcon Kind="FileDocumentPlus" Width="14" Height="14" />
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Import script or .zip pack..." Command="{Binding LoadLocalScriptCommand}"
+                                  IsVisible="{x:Static shared:Platform.IsAndroid}">
                             <MenuItem.Icon>
                                 <materialIcons:MaterialIcon Kind="FileDocumentPlus" Width="14" Height="14" />
                             </MenuItem.Icon>

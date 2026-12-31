@@ -32,6 +32,7 @@ public static void Set(bool on)
 if (on == _isOn && File.Exists(FlagPath))
 return;
 Write(on);
+_stamp = -1;
 Refresh();
 }
 public static void Refresh()
@@ -69,6 +70,41 @@ return text ?? string.Empty;
 foreach ((string name, string alias) in KnownNames())
 text = Regex.Replace(text, @"(?<![\w])" + Regex.Escape(name) + @"(?![\w])", alias, RegexOptions.IgnoreCase);
 return Emails.Replace(text, Alias(Army.Slot));
+}
+public static string Unmask(string? text)
+{
+string typed = text?.Trim() ?? string.Empty;
+if (!_isOn || typed.Length == 0)
+return text ?? string.Empty;
+for (int slot = 1; slot <= Army.MaxClients; slot++)
+{
+if (!typed.Equals(Alias(slot), StringComparison.OrdinalIgnoreCase))
+continue;
+if (slot == Army.Slot && !string.IsNullOrWhiteSpace(_ownName))
+return _ownName!;
+try
+{
+string? live = Army.ReadStatus(slot)?.Name;
+if (!string.IsNullOrWhiteSpace(live))
+return live!.Trim();
+}
+catch (Exception ex)
+{
+global::Android.Util.Log.Warn("MoVibeSkua", $"[Streamer] unmask: client {slot} status unreadable: {ex.Message}");
+}
+}
+try
+{
+List<SavedAccount> saved = SavedAccounts.Load();
+for (int i = 0; i < saved.Count; i++)
+if (typed.Equals(AccountAlias(i), StringComparison.OrdinalIgnoreCase))
+return saved[i].Username.Trim();
+}
+catch (Exception ex)
+{
+global::Android.Util.Log.Warn("MoVibeSkua", $"[Streamer] unmask: saved accounts unreadable: {ex.Message}");
+}
+return text ?? string.Empty;
 }
 private static string? _ownName, _ownGuild;
 public static void RememberOwn(string? name, string? guild)

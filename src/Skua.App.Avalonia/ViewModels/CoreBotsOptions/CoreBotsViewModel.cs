@@ -21,7 +21,9 @@ CoreBotsTabs = tabs;
 _selectedTab = CoreBotsTabs[0];
 _player = player;
 _dialogService = dialogService;
+RoomOptionsUpdated += OnRoomOptionsUpdated;
 }
+private void OnRoomOptionsUpdated(string cboName) => _readValues.Remove(cboName);
 protected override void OnActivated()
 {
 _ = LoadSafeAsync();
@@ -94,11 +96,74 @@ if (!Directory.Exists(optionsDir))
 Directory.CreateDirectory(optionsDir);
 string filePath = CboPath(name);
 File.WriteAllText(filePath, bob.ToString());
+Dictionary<string, string> saved = ReadValues(File.ReadAllLines(filePath));
+_readValues[name] = saved;
+SyncLiveScriptRoomOptions(saved);
 if (showDialog)
 {
 _dialogService.ShowMessageBox($@"Saved to \options\CBO_Storage({name}).txt", "Save Successful!");
 }
-_readValues[name] = ReadValues(File.ReadAllLines(filePath));
+}
+private static void SyncLiveScriptRoomOptions(Dictionary<string, string> saved)
+{
+IScriptOption? scriptOpt = Ioc.Default.GetService<IScriptOption>();
+if (scriptOpt is null)
+return;
+if (saved.TryGetValue("PrivateRooms", out string? privRaw) && bool.TryParse(privRaw, out bool priv))
+scriptOpt.PrivateRooms = priv;
+if (saved.TryGetValue("PrivateRoomNr", out string? nrRaw) && int.TryParse(nrRaw, out int nr))
+scriptOpt.PrivateNumber = nr;
+}
+private static event Action<string>? RoomOptionsUpdated;
+public static bool TryUpdateRoomOptionsOnDisk(bool? privateRooms, int? privateRoomNr)
+{
+try
+{
+IScriptPlayer? player = Ioc.Default.GetService<IScriptPlayer>();
+string username = string.Empty;
+try { username = player?.Username ?? string.Empty; } catch { }
+if (string.IsNullOrWhiteSpace(username))
+return false;
+string cboName = string.Empty;
+try
+{
+string? raw = Ioc.Default.GetService<IFlashUtil>()?.GetGameObject("sfc.myUserName");
+if (!string.IsNullOrEmpty(raw) && raw.Length > 2 && raw[0] == '"')
+cboName = raw[1..^1];
+}
+catch { }
+if (string.IsNullOrWhiteSpace(cboName))
+cboName = username.ToLowerInvariant();
+string dir = ClientFileSources.SkuaOptionsDIR;
+Directory.CreateDirectory(dir);
+string path = CboPath(cboName);
+List<string> lines = File.Exists(path) ? File.ReadAllLines(path).ToList() : new List<string>();
+if (privateRooms.HasValue)
+SetOrAddLine(lines, "PrivateRooms", privateRooms.Value.ToString());
+if (privateRoomNr.HasValue)
+SetOrAddLine(lines, "PrivateRoomNr", privateRoomNr.Value.ToString());
+File.WriteAllLines(path, lines);
+RoomOptionsUpdated?.Invoke(cboName);
+return true;
+}
+catch (Exception ex)
+{
+Trace.WriteLine($"[CoreBots] room sync failed: {ex.Message}");
+return false;
+}
+}
+private static void SetOrAddLine(List<string> lines, string key, string value)
+{
+string prefix = key + ":";
+for (int i = 0; i < lines.Count; i++)
+{
+if (lines[i].StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+{
+lines[i] = $"{key}: {value}";
+return;
+}
+}
+lines.Add($"{key}: {value}");
 }
 [RelayCommand]
 private Task LoadAsync() => LoadInternalAsync(showDialog: true);

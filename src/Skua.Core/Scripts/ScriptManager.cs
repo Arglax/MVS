@@ -7,6 +7,7 @@ using Skua.Core.Interfaces;
 using Skua.Core.Interfaces.Services;
 using Skua.Core.Messaging;
 using Skua.Core.Models;
+using Skua.Core.Options;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -217,6 +218,7 @@ scriptCorrelationId = _scriptRunId!;
 }
 bool startAnnounced = false;
 string? overrideStorage = OverrideStorage;
+bool silentConfig = SilentConfig;
 using IDiagnosticActivity startActivity = _diagnostics.BeginActivity("Script", "Start", scriptCorrelationId);
 try
 {
@@ -240,7 +242,7 @@ needsConfig = hasOptions && _configured.TryGetValue(config!.Storage, out bool b)
 bool hasResets = config != null && config.ResetNotices.Count > 0;
 if (needsConfig || hasResets)
 {
-if (!SilentConfig)
+if (!silentConfig)
 await Task.Run(() => config!.Configure());
 else if (hasResets)
 {
@@ -256,6 +258,8 @@ _configured[config!.Storage] = true;
 }
 }
 RunningConfig = config;
+if (config is OptionContainer optionContainer)
+optionContainer.SilentConfigure = silentConfig;
 Handlers.Clear();
 lock (_stateLock)
 {
@@ -335,6 +339,8 @@ ScriptCts = null;
 ResetPauseState(stopping: true);
 _diagnostics.RecordEvent("Script", "Stopped", correlationId: scriptCorrelationId);
 StrongReferenceMessenger.Default.Send<ScriptStoppedMessage, int>((int)MessageChannels.ScriptStatus);
+if (RunningConfig is OptionContainer runningOptions)
+runningOptions.SilentConfigure = false;
 RunningConfig = null;
 ScriptRunning = false;
 lock (_threadLock)
@@ -362,6 +368,9 @@ catch (Exception e)
 {
 _diagnostics.RecordEvent("Script", "StartFailed", correlationId: scriptCorrelationId);
 ResetPauseState(stopping: true);
+if (RunningConfig is OptionContainer failedOptions)
+failedOptions.SilentConfigure = false;
+RunningConfig = null;
 lock (_threadLock)
 {
 ScriptRunning = false;
@@ -1277,7 +1286,7 @@ int newlinePos;
 while ((newlinePos = sourceSpan[start..].IndexOf('\n')) >= 0)
 {
 ReadOnlySpan<char> line = sourceSpan[start..(start + newlinePos)].Trim();
-if (line.StartsWith("using"))
+if (line.StartsWith("namespace ") || line.StartsWith("public class ") || line.StartsWith("class "))
 break;
 if (line.StartsWith("//cs_include "))
 {

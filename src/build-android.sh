@@ -18,7 +18,7 @@ fi
 ANDROID_SDK="${ANDROID_SDK:-$LOCALAPPDATA/Android/Sdk}"
 CONFIG="${1:-Release}"
 shift || true
-for plugin in Skua.Plugin.DailyTracker Skua.Plugin.ButlerV5 Skua.Plugin.Cosmetics; do
+for plugin in Skua.Plugin.DailyTracker Skua.Plugin.ButlerV5 Skua.Plugin.Cosmetics Skua.Plugin.ClassAI; do
   "$DOTNET" build "$plugin" -c "$CONFIG" "$@"
 done
 SIGN_ARGS=()

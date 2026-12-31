@@ -179,6 +179,7 @@ SearchScope = "All";
 FilterBy = "All";
 }
 private CancellationTokenSource? _searchCts;
+private volatile ScriptInfoViewModel[] _scriptsSnapshot = Array.Empty<ScriptInfoViewModel>();
 partial void OnIsManagerModeChanged(bool value) => OnPropertyChanged(nameof(ShowStartButton));
 partial void OnSearchTextChanged(string value)
 {
@@ -187,6 +188,8 @@ _searchCts?.Dispose();
 _searchCts = new CancellationTokenSource();
 CancellationToken token = _searchCts.Token;
 _ = Task.Run(async () =>
+{
+try
 {
 await Task.Delay(100, token);
 if (token.IsCancellationRequested) return;
@@ -198,6 +201,10 @@ FilteredScripts.ReplaceRange(matches);
 if (SelectedItem != null && !matches.Contains(SelectedItem))
 SelectedItem = null;
 });
+}
+catch (OperationCanceledException)
+{
+}
 }, token);
 }
 partial void OnSortByChanged(string value)
@@ -225,6 +232,7 @@ if (_scripts.Count == 0) return;
 List<ScriptInfoViewModel> sorted = _scripts.ToList();
 sorted.Sort(CurrentSortOrder());
 _scripts.ReplaceRange(sorted);
+_scriptsSnapshot = sorted.ToArray();
 ApplySearchFilter();
 }
 private Comparison<ScriptInfoViewModel> CurrentSortOrder()
@@ -322,7 +330,9 @@ string? path = fileDialog.OpenFile(ClientFileSources.SkuaScriptsDIR, "MVS Script
 if (!string.IsNullOrEmpty(path))
 {
 ISettingsService? settings = Ioc.Default.GetService<ISettingsService>();
-if (settings != null)
+string importedDir = Path.GetFullPath(Path.Combine(ClientFileSources.SkuaDIR, "Imported"));
+bool isImported = Path.GetFullPath(path).StartsWith(importedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+if (!isImported && settings != null)
 {
 StringCollection? list = settings.Get<StringCollection>("UserCustomScriptsList") ?? settings.GetShared()?.UserCustomScriptsList ?? new StringCollection();
 if (!list.Contains(path))
@@ -330,10 +340,11 @@ if (!list.Contains(path))
 list.Add(path);
 settings.Set("UserCustomScriptsList", list);
 _customScripts.AddCustomFile(path);
+}
+}
+Ioc.Default.GetService<IScriptPathResolver>()?.ClearCache();
 FilterBy = "Local";
 await RefreshScriptsList();
-}
-}
 StrongReferenceMessenger.Default.Send<LoadScriptMessage, int>(new(path), (int)MessageChannels.ScriptStatus);
 }
 }
@@ -502,6 +513,7 @@ if (isAllFilter || isLocalFilter || isPinnedFilter)
 {
 try
 {
+HashSet<string> seenPaths = new(StringComparer.OrdinalIgnoreCase);
 string? localFolder = settingsService?.Get<string>("UserCustomScriptsFolder");
 if (string.IsNullOrWhiteSpace(localFolder))
 localFolder = settingsService?.GetShared()?.UserCustomScriptsFolder;
@@ -519,10 +531,12 @@ if (!string.IsNullOrEmpty(localFolder) && Directory.Exists(localFolder))
 {
 foreach (string filePath in Directory.EnumerateFiles(localFolder, "*.cs", SearchOption.AllDirectories))
 {
-string customKey = Path.GetFullPath(filePath).Replace('\\', '/').Trim();
+string fullPath = Path.GetFullPath(filePath);
+if (!seenPaths.Add(fullPath)) continue;
+string customKey = fullPath.Replace('\\', '/').Trim();
 bool isPinned = pinnedSet.Contains(customKey);
 if (isPinnedFilter && !isPinned) continue;
-FileInfo file = new(filePath);
+FileInfo file = new(fullPath);
 ScriptInfo info = new()
 {
 Name = Path.GetFileNameWithoutExtension(file.Name),
@@ -530,6 +544,37 @@ FileName = file.Name,
 FilePath = file.FullName,
 Description = "Local Custom Script",
 Tags = new[] { "Local" },
+CreationDate = file.CreationTime,
+Size = (int)file.Length,
+Sha256 = null,
+CachedDownloaded = true,
+CachedLocalSize = (int)file.Length
+};
+viewModels.Add(new ScriptInfoViewModel(info, file.FullName, isCustom: true, isDownloaded: true, localSize: (int)file.Length, isPinned: isPinned));
+}
+}
+string importedDir = Path.GetFullPath(Path.Combine(ClientFileSources.SkuaDIR, "Imported"));
+if (Directory.Exists(importedDir))
+{
+foreach (string filePath in Directory.EnumerateFiles(importedDir, "*.cs", SearchOption.AllDirectories))
+{
+string rel = Path.GetRelativePath(importedDir, filePath);
+if (rel.StartsWith(".staging-", StringComparison.OrdinalIgnoreCase)) continue;
+string fullPath = Path.GetFullPath(filePath);
+if (!seenPaths.Add(fullPath)) continue;
+string customKey = fullPath.Replace('\\', '/').Trim();
+bool isPinned = pinnedSet.Contains(customKey);
+if (isPinnedFilter && !isPinned) continue;
+int sep = rel.IndexOf(Path.DirectorySeparatorChar);
+string? packName = sep > 0 ? rel[..sep] : null;
+FileInfo file = new(fullPath);
+ScriptInfo info = new()
+{
+Name = Path.GetFileNameWithoutExtension(file.Name),
+FileName = file.Name,
+FilePath = file.FullName,
+Description = packName is not null ? $"Imported pack: {packName}" : "Imported script",
+Tags = packName is not null ? new[] { "Local", "Imported", packName } : new[] { "Local", "Imported" },
 CreationDate = file.CreationTime,
 Size = (int)file.Length,
 Sha256 = null,
@@ -548,15 +593,15 @@ if (scriptList == null || scriptList.Count == 0)
 scriptList = settingsService?.GetManager()?.UserCustomScriptsList;
 if (scriptList != null && scriptList.Count > 0)
 {
-HashSet<string> seenPaths = new(viewModels.Select(v => v.LocalFile), StringComparer.OrdinalIgnoreCase);
 foreach (string? filePath in scriptList)
 {
 if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) continue;
-if (seenPaths.Contains(filePath)) continue;
-string singleKey = filePath.Replace('\\', '/').Trim();
+string fullPath = Path.GetFullPath(filePath);
+if (!seenPaths.Add(fullPath)) continue;
+string singleKey = fullPath.Replace('\\', '/').Trim();
 bool isPinned = pinnedSet.Contains(singleKey);
 if (isPinnedFilter && !isPinned) continue;
-FileInfo file = new(filePath);
+FileInfo file = new(fullPath);
 ScriptInfo info = new()
 {
 Name = Path.GetFileNameWithoutExtension(file.Name),
@@ -570,8 +615,7 @@ Sha256 = null,
 CachedDownloaded = true,
 CachedLocalSize = (int)file.Length
 };
-seenPaths.Add(filePath);
-viewModels.Add(new ScriptInfoViewModel(info, filePath, isCustom: true, isDownloaded: true, localSize: (int)file.Length, isPinned: isPinned));
+viewModels.Add(new ScriptInfoViewModel(info, fullPath, isCustom: true, isDownloaded: true, localSize: (int)file.Length, isPinned: isPinned));
 }
 }
 }
@@ -583,6 +627,7 @@ return viewModels;
 if (sortBy != SortBy || sortDescending != SortDescending)
 scriptViewModels.Sort(CurrentSortOrder());
 _scripts.ReplaceRange(scriptViewModels);
+_scriptsSnapshot = scriptViewModels.ToArray();
 _lastListRefresh = DateTime.UtcNow;
 ApplySearchFilter();
 OnPropertyChanged(nameof(Scripts));
@@ -614,7 +659,40 @@ IsBusy = true;
 if (target.Info.Tags.Contains("Local"))
 {
 IDialogService? dialogService = Ioc.Default.GetService<IDialogService>();
-if (target.Info.Tags.Contains("Single"))
+string localFile = Path.GetFullPath(target.LocalFile);
+string importedDir = Path.GetFullPath(Path.Combine(ClientFileSources.SkuaDIR, "Imported"));
+string? packDir = null;
+if (localFile.StartsWith(importedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+{
+string rel = Path.GetRelativePath(importedDir, localFile);
+int sep = rel.IndexOf(Path.DirectorySeparatorChar);
+if (sep > 0)
+packDir = Path.Combine(importedDir, rel[..sep]);
+}
+if (packDir is not null)
+{
+string packName = Path.GetFileName(packDir);
+DialogResult? result = dialogService?.ShowMessageBox(
+$"\"{target.FileName}\" belongs to imported pack \"{packName}\".\r\nDo you want to delete just this file, or the entire \"{packName}\" pack?",
+"Delete Imported Script", "Cancel", "Delete File", "Delete Pack");
+if (result == null || result.Text == "Cancel" || string.IsNullOrEmpty(result.Text))
+{
+IsBusy = false;
+return;
+}
+await Task.Run(() =>
+{
+try
+{
+if (result.Text == "Delete Pack" && Directory.Exists(packDir))
+Directory.Delete(packDir, true);
+else if (File.Exists(localFile))
+File.Delete(localFile);
+}
+catch { }
+});
+}
+else if (target.Info.Tags.Contains("Single"))
 {
 DialogResult? result = dialogService?.ShowMessageBox(
 $"Do you want to permanently delete {target.FileName} from this device, or just remove it from the Custom Scripts list?",
@@ -626,7 +704,7 @@ return;
 }
 if (result.Text == "Delete File")
 {
-await _getScriptsService.DeleteScriptAsync(target.Info);
+await Task.Run(() => { try { if (File.Exists(localFile)) File.Delete(localFile); } catch { } });
 }
 ISettingsService? settings = Ioc.Default.GetService<ISettingsService>();
 StringCollection? list = settings?.Get<StringCollection>("UserCustomScriptsList");
@@ -639,11 +717,11 @@ settings?.Set("UserCustomScriptsList", list);
 else
 {
 DialogResult? result = dialogService?.ShowMessageBox(
-$"This script is inside your Custom Scripts Folder.\r\nDo you want to permanently delete {target.FileName} from this device?",
+$"Do you want to permanently delete {target.FileName} from this device?",
 "Delete Local Script", "No", "Yes");
 if (result != null && result.Text == "Yes")
 {
-await _getScriptsService.DeleteScriptAsync(target.Info);
+await Task.Run(() => { try { if (File.Exists(localFile)) File.Delete(localFile); } catch { } });
 }
 else
 {
@@ -651,6 +729,7 @@ IsBusy = false;
 return;
 }
 }
+Ioc.Default.GetService<IScriptPathResolver>()?.ClearCache();
 target.Downloaded = false;
 await RefreshScriptsList();
 IsBusy = false;
@@ -814,10 +893,13 @@ IsBusy = false;
 }
 private List<ScriptInfoViewModel> FindMatches(string? text, string scope)
 {
+ScriptInfoViewModel[] snapshot = _scriptsSnapshot;
+if (snapshot.Length == 0 && _scripts.Count > 0)
+snapshot = _scripts.ToArray();
 string query = (text ?? string.Empty).Trim();
 if (query.Length == 0)
-return _scripts.ToList();
-return _scripts.Select(s => (Script: s, Rank: s.SearchRank(query, scope)))
+return snapshot.ToList();
+return snapshot.Select(s => (Script: s, Rank: s.SearchRank(query, scope)))
 .Where(m => m.Rank.HasValue)
 .OrderBy(m => m.Rank)
 .Select(m => m.Script)

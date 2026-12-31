@@ -31,7 +31,21 @@ SizeChanged += (_, e) => _jump.Columns = Math.Clamp((int)((e.NewSize.Width - 14)
 public GuideDoc Section(string jump, string title)
 {
 Border band = SectionTitle(title, first: false);
-_stack.Children.Add(band);
+Button top = new()
+{
+Content = new TextBlock { Text = "\u2191 Contents", FontSize = 12, FontWeight = FontWeight.SemiBold },
+Padding = new Thickness(10, 4),
+MinHeight = 0,
+HorizontalAlignment = HorizontalAlignment.Right,
+VerticalAlignment = VerticalAlignment.Bottom,
+Margin = new Thickness(0, 0, 4, 11)
+};
+top.Classes.Add("guide-jump");
+top.Click += (_, _) => _scroll.Offset = default;
+Grid head = new();
+head.Children.Add(band);
+head.Children.Add(top);
+_stack.Children.Add(head);
 Button b = new()
 {
 Content = new TextBlock { Text = jump, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, FontSize = 13, FontWeight = FontWeight.SemiBold },

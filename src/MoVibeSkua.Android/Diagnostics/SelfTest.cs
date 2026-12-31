@@ -39,6 +39,9 @@ break;
 case "engine":
 ProblemReports.SaveEngine("30|400\nRuntimeError: MVS self-test: engine fault\n    at self-test");
 break;
+case "freeze":
+FreezeWatch.SimulateHang();
+break;
 case "popup-engine":
 CrashPrompt.ShowSample("engine", "Game engine crashed: Uncaught RuntimeError: memory access out of bounds", "DiamondTokenofDage");
 break;

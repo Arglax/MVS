@@ -19,6 +19,8 @@ public int Sdk { get; private init; }
 public float MaxRefreshHz { get; private init; }
 public bool HasThermalHeadroom { get; private init; }
 public bool IsPhone { get; private init; }
+public int WebViewMajor { get; private init; }
+public bool IsLegacyWebView => WebViewMajor is > 0 and <= 114;
 public Tiers Tier { get; private init; }
 private static DeviceProfile? _current;
 public static DeviceProfile Current => _current ??= Read();
@@ -51,6 +53,7 @@ catch
 int smallestDp = context.Resources?.Configuration?.SmallestScreenWidthDp ?? 0;
 bool phone = smallestDp is > 0 and < 600;
 int sdk = (int)Build.VERSION.SdkInt;
+(_, int webViewMajor) = Diagnostics.StateSnapshot.WebView();
 double clock = maxGHz > 0 ? maxGHz : 2.6;
 Tiers tier = lowRam || ramGB < 4.5 || cores <= 4 || clock < 2.2 ? Tiers.Low
 : clock >= 2.8 && ramGB >= 7.5 && cores >= 8 ? Tiers.High
@@ -66,10 +69,11 @@ Sdk = sdk,
 MaxRefreshHz = maxHz,
 HasThermalHeadroom = sdk >= 30,
 IsPhone = phone,
+WebViewMajor = webViewMajor,
 Tier = tier
 };
 Trace.WriteLine($"[Device] {Build.Manufacturer} {Build.Model} ({Build.Hardware}): {cores} cores, {big} big, up to {maxGHz:0.00} GHz, " +
-$"{ramGB:0.0} GB{(lowRam ? " low-RAM" : "")}, Android API {sdk}, {maxHz:0} Hz, {(phone ? "phone" : "tablet")} ({smallestDp} dp) → {tier} tier");
+$"{ramGB:0.0} GB{(lowRam ? " low-RAM" : "")}, Android API {sdk}, {maxHz:0} Hz, {(phone ? "phone" : "tablet")} ({smallestDp} dp){(webViewMajor > 0 ? $", WebView {webViewMajor}" : "")} → {tier} tier");
 return profile;
 }
 private static double MaxClockGHz(int core)
@@ -84,9 +88,9 @@ catch
 return 0;
 }
 }
-public string DefaultResolution => Tier switch { Tiers.High => "0", Tiers.Mid => "2", _ => "1.5" };
-public string DefaultAntiAlias => Tier switch { Tiers.High => "", Tiers.Mid => "MEDIUM", _ => "LOW" };
-public bool DefaultSmoothMotion => Tier == Tiers.High;
-public double StartupPixelRatio => Tier switch { Tiers.High => 3, Tiers.Mid => 2, _ => 1.5 };
-public int ComfortableClients => Math.Clamp((int)Math.Floor((RamGB - 3) / 0.9), 1, Army.MaxClients);
+public string DefaultResolution => IsLegacyWebView ? "1" : Tier switch { Tiers.High => "0", Tiers.Mid => "2", _ => "1.5" };
+public string DefaultAntiAlias => IsLegacyWebView ? "LOW" : Tier switch { Tiers.High => "", Tiers.Mid => "MEDIUM", _ => "LOW" };
+public bool DefaultSmoothMotion => !IsLegacyWebView && Tier == Tiers.High;
+public double StartupPixelRatio => IsLegacyWebView ? 1 : Tier switch { Tiers.High => 3, Tiers.Mid => 2, _ => 1.5 };
+public int ComfortableClients => Math.Min(RamGB >= 11 ? 4 : RamGB >= 7 ? 2 : 1, Army.MaxClients);
 }

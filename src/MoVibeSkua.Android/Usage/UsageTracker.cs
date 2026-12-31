@@ -335,6 +335,7 @@ Peaks.Uploaded(peaks);
 if (result.V1 || result.V2)
 Save();
 _lastUpload = Environment.TickCount64;
+await RotationSync.UploadAsync();
 }
 catch (Exception ex)
 {
@@ -472,6 +473,10 @@ switch (function)
 {
 case "mvsPerf":
 PerfStats.OnPageSample(text);
+break;
+case "mvsFps":
+if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double liveFps))
+Services.PerformanceGuard.Instance.ReportMeasuredGameFps(liveFps);
 break;
 case "mvsGameLoad":
 if (long.TryParse(text, out long loadMs) && loadMs is > 0 and < 30 * 60_000)

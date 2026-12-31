@@ -220,10 +220,14 @@ else if (item.Category == ItemCategory.Amulet || item.Category == ItemCategory.N
 {
 profile.Amulet = cleanName;
 }
+else if (item.Category == ItemCategory.Item)
+{
+profile.Potion = cleanName;
+}
 }
 return profile;
 }
-public async Task<List<string>> EquipLoadoutAsync(LoadoutProfile loadout)
+public async Task<List<string>> EquipLoadoutAsync(LoadoutProfile loadout, bool applyEnhancements = true)
 {
 EnsureLoaded();
 _logger.ScriptLog($"[Loadouts] Equipping Loadout: {loadout.Name}");
@@ -232,7 +236,7 @@ return await Task.Run(async () =>
 var missingItems = new List<string>();
 try
 {
-var loadoutItems = new List<string> { loadout.Class, loadout.Armor, loadout.Weapon, loadout.Helm, loadout.Cape, loadout.Pet, loadout.Amulet }
+var loadoutItems = new List<string> { loadout.Class, loadout.Armor, loadout.Weapon, loadout.Helm, loadout.Cape, loadout.Pet, loadout.Amulet, loadout.Potion }
 .Where(x => !string.IsNullOrWhiteSpace(x))
 .Select(x => x.Replace("&amp;", "&").ToLowerInvariant())
 .ToList();
@@ -243,6 +247,9 @@ if (!string.IsNullOrWhiteSpace(loadout.Helm) && !EquipItemSafe(loadout.Helm, loa
 if (!string.IsNullOrWhiteSpace(loadout.Cape) && !EquipItemSafe(loadout.Cape, loadoutItems)) missingItems.Add(loadout.Cape);
 if (!string.IsNullOrWhiteSpace(loadout.Pet) && !EquipItemSafe(loadout.Pet, loadoutItems)) missingItems.Add(loadout.Pet);
 if (!string.IsNullOrWhiteSpace(loadout.Amulet) && !EquipItemSafe(loadout.Amulet, loadoutItems)) missingItems.Add(loadout.Amulet);
+if (!string.IsNullOrWhiteSpace(loadout.Potion) && !EquipPotionSafe(loadout.Potion)) missingItems.Add(loadout.Potion);
+if (!applyEnhancements)
+return missingItems;
 _logger.ScriptLog($"[Loadouts] Successfully processed items for {loadout.Name}. Checking enhancements...");
 if (_manager.ScriptRunning)
 {
@@ -411,6 +418,32 @@ return false;
 }
 }
 _logger.ScriptLog($"[Loadouts] Warning: {itemName} not found in Inventory or Bank.");
+return false;
+}
+catch (System.Exception ex)
+{
+_logger.ScriptLog($"[Loadouts] Error equipping {itemName}: {ex.Message}");
+return false;
+}
+}
+private bool EquipPotionSafe(string itemName)
+{
+var decodedName = itemName.Replace("&amp;", "&");
+bool Matches(InventoryItem i) => i.Name.Replace("&amp;", "&").Equals(decodedName, StringComparison.OrdinalIgnoreCase);
+try
+{
+if (_bot.Inventory.Items.Any(i => i.Equipped && i.Category == ItemCategory.Item && Matches(i)))
+return true;
+var invItem = _bot.Inventory.Items.FirstOrDefault(Matches);
+if (invItem is null)
+{
+_logger.ScriptLog($"[Loadouts] Warning: {itemName} not found in Inventory.");
+return false;
+}
+_bot.Inventory.EquipUsableItem(invItem);
+if (_bot.Inventory.Items.Any(i => i.Equipped && Matches(i)))
+return true;
+_logger.ScriptLog($"[Loadouts] Timeout: Server refused to equip {itemName}.");
 return false;
 }
 catch (System.Exception ex)

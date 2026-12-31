@@ -12,6 +12,10 @@ private readonly ConcurrentDictionary<string, AuraState> _selfAuraStates = new()
 private readonly ConcurrentDictionary<string, AuraState> _targetAuraStates = new();
 private readonly object _lockObject = new();
 private bool _disposed;
+private int _polling;
+private int _intervalMs = 100;
+private int _periodMs = 100;
+private const int BackgroundPollMs = 300;
 public event Action<string, DateTimeOffset, float, float, SubjectType>? AuraActivated;
 public event Action<string, SubjectType>? AuraDeactivated;
 public event Action<string, float, float, SubjectType>? AuraStackChanged;
@@ -44,7 +48,7 @@ switch (IsMonitoring)
 {
 case false when SubscriberCount > 0:
 IsMonitoring = true;
-_pollTimer.Change(0, pollIntervalMs);
+StartTimer(pollIntervalMs);
 break;
 case true when SubscriberCount == 0:
 IsMonitoring = false;
@@ -61,9 +65,17 @@ if (IsMonitoring) return;
 lock (_lockObject)
 {
 IsMonitoring = true;
-_pollTimer.Change(0, pollIntervalMs);
+StartTimer(pollIntervalMs);
 }
 }
+private void StartTimer(int pollIntervalMs)
+{
+_intervalMs = Math.Max(1, pollIntervalMs);
+_periodMs = PeriodFor(_intervalMs);
+_pollTimer.Change(0, _periodMs);
+}
+private static int PeriodFor(int intervalMs) =>
+Skua.Core.Scripts.ScriptOption.HostInBackground ? Math.Max(intervalMs, BackgroundPollMs) : intervalMs;
 public void StopMonitoring()
 {
 if (!IsMonitoring) return;
@@ -82,13 +94,40 @@ StopMonitoring();
 return;
 }
 if (!IsMonitoring) return;
+if (Interlocked.Exchange(ref _polling, 1) == 1)
+return;
 try
 {
-CheckAuras(_selfAuras.Auras, _selfAuraStates, SubjectType.Self);
-CheckAuras(_targetAuras.Auras, _targetAuraStates, SubjectType.Target);
+AdjustPeriod();
+CheckAuras(ActiveOf(_selfAuras), _selfAuraStates, SubjectType.Self);
+CheckAuras(ActiveOf(_targetAuras), _targetAuraStates, SubjectType.Target);
 }
-catch
+catch (Exception ex)
 {
+System.Diagnostics.Trace.WriteLine($"[AuraMonitor] poll failed: {ex.Message}");
+}
+finally
+{
+Volatile.Write(ref _polling, 0);
+}
+}
+private static List<Aura> ActiveOf(IScriptAuras auras) => auras switch
+{
+Skua.Core.Scripts.ScriptSelfAuras self => self.ActiveAuras,
+Skua.Core.Scripts.ScriptTargetAuras target => target.ActiveAuras,
+_ => auras.Auras
+};
+private void AdjustPeriod()
+{
+int want = PeriodFor(_intervalMs);
+if (want == _periodMs)
+return;
+lock (_lockObject)
+{
+if (!IsMonitoring || _disposed || want == _periodMs)
+return;
+_periodMs = want;
+_pollTimer.Change(want, want);
 }
 }
 private void CheckAuras(List<Aura>? currentAuras, ConcurrentDictionary<string, AuraState> stateDict, SubjectType subject)

@@ -132,6 +132,26 @@
         <Setter Property="Padding" Value="10,0,2,0" />
         <Setter Property="MinHeight" Value="44" />
     </Style>
+    <Style Selector="Button.mobile-help">
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="Border.mobile-help-dot">
+        <Setter Property="Width" Value="26" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="CornerRadius" Value="13" />
+        <Setter Property="Background" Value="{StaticResource AqwGoldBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource AqwTrimBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.mobile-help-dot > TextBlock">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="Black" />
+        <Setter Property="Foreground" Value="#2A1A05" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
     <Style Selector="TextBlock.mobile-menu-header">
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="Bold" />
@@ -146,6 +166,14 @@
         <Setter Property="MinHeight" Value="42" />
         <Setter Property="Padding" Value="20,8" />
         <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Button.mobile-menu-item.primary TextBlock.mobile-menu-title">
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource SkuaAccentBrush}" />
+    </Style>
+    <Style Selector="Button.mobile-menu-item.gold TextBlock.mobile-menu-title">
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="#F7C948" />
     </Style>
     <Style Selector="Border.mobile-page">
         <Setter Property="Background" Value="{DynamicResource SkuaPageBrush}" />
@@ -307,5 +335,8 @@
     </Style>
     <Style Selector="ScrollBar">
         <Setter Property="AllowAutoHide" Value="True" />
+    </Style>
+    <Style Selector=":is(Control):focus-visible">
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
     </Style>
 </Styles>

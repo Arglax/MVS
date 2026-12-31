@@ -23,6 +23,19 @@ return node;
 _changed = true;
 return SyntaxFactory.ParseExpression("global::ScriptShell.MachineName").WithTriviaFrom(node);
 }
+public override SyntaxNode? VisitMethodDeclaration(MethodDeclarationSyntax node)
+{
+node = (MethodDeclarationSyntax)base.VisitMethodDeclaration(node)!;
+if (node.Identifier.ValueText != "FindBestServer"
+|| node.Body is null
+|| node.ParameterList.Parameters.Count != 0
+|| !node.Modifiers.Any(SyntaxKind.AsyncKeyword)
+|| node.ReturnType.ToString().Replace(" ", string.Empty) is not ("Task<string>" or "System.Threading.Tasks.Task<string>"))
+return node;
+_changed = true;
+BlockSyntax body = SyntaxFactory.Block(SyntaxFactory.ParseStatement("return await global::ScriptShell.FindBestServer();"));
+return node.WithBody(body.WithTriviaFrom(node.Body));
+}
 public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
 {
 node = (InvocationExpressionSyntax)base.VisitInvocationExpression(node)!;

@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Skua.Core.Interfaces;
@@ -9,9 +10,11 @@ using Skua.Core.Models.Items;
 using Skua.Core.Models.Monsters;
 using Skua.Core.Models.Skills;
 using Skua.Core.Scripts;
+using Skua.Core.Skills;
 using Skua.Shared.Avalonia.ViewModels;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -40,6 +43,18 @@ r.RefreshMonstersSoon();
 r.SyncEquippedClassSoon();
 });
 ClassRatings.FocusChanged += OnRatingFocusChanged;
+if (Assist is { } assist)
+assist.StateChanged += OnAssistStateChanged;
+}
+private UltraPubAssistService? _assist;
+private UltraPubAssistService? Assist => _assist ??= Ioc.Default.GetService<UltraPubAssistService>();
+private void OnAssistStateChanged()
+{
+global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+{
+OnPropertyChanged(nameof(IsAssistRunning));
+OnPropertyChanged(nameof(AssistStatus));
+});
 }
 private void RefreshMonstersSoon()
 {
@@ -424,6 +439,7 @@ _autoCts?.Cancel();
 _autoCts?.Dispose();
 _autoCts = new CancellationTokenSource();
 int[]? manualMapIDs = ParseManualMapIDs();
+StartAssistIfConfigured(forceNoteIfNothingEnabled: false);
 if (_selectedClassString is not null && SelectedClassMode is not null)
 {
 await Task.Factory.StartNew(
@@ -447,6 +463,7 @@ _autoCts?.Cancel();
 _autoCts?.Dispose();
 _autoCts = new CancellationTokenSource();
 int[]? manualMapIDs = ParseManualMapIDs();
+StartAssistIfConfigured(forceNoteIfNothingEnabled: false);
 if (_selectedClassString is not null && SelectedClassMode is not null)
 {
 await Task.Factory.StartNew(
@@ -477,10 +494,247 @@ return mapIds.Count > 0 ? mapIds.ToArray() : null;
 private async Task StopAutoAsync()
 {
 _autoCts?.Cancel();
+if (Assist is { } assist)
+await assist.StopAsync();
 await Auto.StopAsync();
 _autoCts?.Dispose();
 _autoCts = null;
 }
+#region Quick Swap: change class or loadout in the middle of a fight
+public sealed record SwapChoice(string Label, string ClassName, LoadoutProfile? Loadout)
+{
+public override string ToString() => Label;
+}
+public static Func<IReadOnlyList<LoadoutProfile>>? QuickLoadouts { get; set; }
+[ObservableProperty]
+private List<SwapChoice> _swapChoices = new();
+[ObservableProperty]
+private SwapChoice? _selectedSwapChoice;
+[ObservableProperty]
+private string _swapStatus = "Pick a class or a loadout, then tap Swap now. Works while Auto Attack is running.";
+[ObservableProperty]
+[NotifyPropertyChangedFor(nameof(CanSwap))]
+private bool _isSwapping;
+public bool CanSwap => !IsSwapping;
+[RelayCommand]
+private async Task RefreshSwapChoices()
+{
+string? keep = SelectedSwapChoice?.Label;
+List<SwapChoice> list = await Task.Run(() =>
+{
+List<SwapChoice> rows = new();
+try
+{
+foreach (LoadoutProfile profile in QuickLoadouts?.Invoke() ?? Array.Empty<LoadoutProfile>())
+{
+if (!string.IsNullOrWhiteSpace(profile.Class))
+rows.Add(new SwapChoice($"Loadout: {profile.Name} ({profile.Class})", profile.Class, profile));
+}
+foreach (ClassEntry entry in (ReadPlayerClasses() ?? new List<ClassEntry>()).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+rows.Add(new SwapChoice($"Class: {entry.Name}", entry.Name, null));
+}
+catch (Exception ex)
+{
+System.Diagnostics.Trace.WriteLine($"[QuickSwap] list: {ex.Message}");
+}
+return rows;
+});
+SwapChoices = list;
+SelectedSwapChoice = list.FirstOrDefault(c => c.Label == keep);
+if (list.Count == 0)
+SwapStatus = "Log in to a character first, then tap Refresh list.";
+}
+[RelayCommand]
+private async Task QuickSwapNow()
+{
+SwapChoice? pick = SelectedSwapChoice;
+if (pick is null)
+{
+SwapStatus = "Pick a class or a loadout first.";
+return;
+}
+if (IsSwapping)
+return;
+IsSwapping = true;
+try
+{
+SwapStatus = $"Swapping to {pick.Label}...";
+IScriptInterface bot = IScriptInterface.Instance;
+Func<List<string>>? equipLoadout = null;
+if (pick.Loadout is { } profile)
+{
+ILoadoutService loadouts = Ioc.Default.GetRequiredService<ILoadoutService>();
+equipLoadout = () => loadouts.EquipLoadoutAsync(profile, applyEnhancements: false).GetAwaiter().GetResult();
+}
+Skua.Core.Scripts.Helpers.QuickSwap.Result result =
+await Task.Run(() => Skua.Core.Scripts.Helpers.QuickSwap.Run(bot, pick.Label, pick.ClassName, equipLoadout));
+SwapStatus = result.Message;
+if (result.AutoWasRunning)
+{
+if (result.AutoWasHunting)
+await StartAutoHunt();
+else
+await StartAutoAttack();
+}
+else
+await SyncEquippedClass();
+}
+catch (Exception ex)
+{
+System.Diagnostics.Trace.WriteLine($"[QuickSwap] {ex.GetType().Name}: {ex.Message}");
+SwapStatus = "The swap stopped on a problem. Check your class, then try again.";
+}
+finally
+{
+IsSwapping = false;
+}
+}
+#endregion
+#region Ultra Pubs: Auto Taunt & Potions
+public IReadOnlyList<string> TauntPresets { get; } = new[]
+{
+"Off",
+"Focus Loop (Generic)",
+"Champion Drakath (every 10% HP)",
+"Ultra Warden (every 5% HP)",
+"Ultra Avatar Tyndarius",
+"Ultra Nulgath",
+"Ultra Ezrajal (Counter-Safe)",
+"Custom HP %"
+};
+[ObservableProperty]
+[NotifyPropertyChangedFor(nameof(IsCustomHpPreset))]
+[NotifyPropertyChangedFor(nameof(IsTauntEnabled))]
+private string _selectedTauntPreset = "Off";
+partial void OnSelectedTauntPresetChanged(string value)
+{
+if (value == "Ultra Ezrajal (Counter-Safe)")
+StopOnCounterAttack = true;
+}
+public bool IsCustomHpPreset => SelectedTauntPreset == "Custom HP %";
+public bool IsTauntEnabled => SelectedTauntPreset != "Off";
+[ObservableProperty]
+private string _customTauntHps = "90, 80, 70, 60, 50, 40, 30, 20, 10";
+[ObservableProperty]
+private bool _autoEquipEnrage = true;
+[ObservableProperty]
+private bool _stopOnCounterAttack;
+[ObservableProperty]
+private bool _autoUseCombatPotion;
+[ObservableProperty]
+private string _selectedTonic = "(None)";
+[ObservableProperty]
+private string _selectedElixir = "(None)";
+[ObservableProperty]
+private string _selectedCombatPotion = "(None)";
+public ObservableCollection<string> TonicOptions { get; } = new()
+{
+"(None)",
+"Fate Tonic",
+"Might Tonic",
+"Sage Tonic",
+"Body Tonic"
+};
+public ObservableCollection<string> ElixirOptions { get; } = new()
+{
+"(None)",
+"Potent Malevolence Elixir",
+"Potent Battle Elixir",
+"Potent Destruction Elixir",
+"Unstable Divine Elixir",
+"Potent Revitalize Elixir"
+};
+public ObservableCollection<string> CombatPotionOptions { get; } = new()
+{
+"(None)",
+"Scroll of Enrage",
+"Potent Honor Potion",
+"Potent Malice Potion",
+"Felicitous Philtre"
+};
+public bool IsAssistRunning => Assist?.IsRunning == true;
+public string AssistStatus => Assist?.StatusText ?? "Off";
+[RelayCommand]
+private async Task RefreshPotions()
+{
+if (Assist is not { } assist)
+return;
+IReadOnlyList<string> owned = await Task.Run(assist.GetInventoryConsumables);
+foreach (string item in owned)
+{
+if (item.Contains("Tonic", StringComparison.OrdinalIgnoreCase))
+{
+if (!TonicOptions.Contains(item, StringComparer.OrdinalIgnoreCase))
+TonicOptions.Add(item);
+}
+else if (item.Contains("Elixir", StringComparison.OrdinalIgnoreCase))
+{
+if (!ElixirOptions.Contains(item, StringComparer.OrdinalIgnoreCase))
+ElixirOptions.Add(item);
+}
+else
+{
+if (!CombatPotionOptions.Contains(item, StringComparer.OrdinalIgnoreCase))
+CombatPotionOptions.Add(item);
+}
+}
+}
+[RelayCommand]
+private async Task DrinkPreBuffs()
+{
+if (Assist is not { } assist)
+return;
+string combatItem = IsTauntEnabled && AutoEquipEnrage ? "Scroll of Enrage" : SelectedCombatPotion;
+await Task.Run(() => assist.DrinkPreBuffsAsync(SelectedTonic, SelectedElixir, combatItem));
+OnPropertyChanged(nameof(AssistStatus));
+}
+[RelayCommand]
+private async Task ToggleAssistOnly()
+{
+if (Assist is not { } assist)
+return;
+if (assist.IsRunning)
+{
+await assist.StopAsync();
+OnPropertyChanged(nameof(IsAssistRunning));
+OnPropertyChanged(nameof(AssistStatus));
+return;
+}
+StartAssistIfConfigured(forceNoteIfNothingEnabled: true);
+}
+private void StartAssistIfConfigured(bool forceNoteIfNothingEnabled)
+{
+if (Assist is not { } assist)
+return;
+if (!IsTauntEnabled && !AutoUseCombatPotion && !StopOnCounterAttack)
+{
+if (forceNoteIfNothingEnabled)
+OnPropertyChanged(nameof(AssistStatus));
+return;
+}
+assist.Start(BuildAssistConfig(), AutoEquipEnrage, StopOnCounterAttack, SelectedCombatPotion);
+OnPropertyChanged(nameof(IsAssistRunning));
+OnPropertyChanged(nameof(AssistStatus));
+}
+private PotionTauntConfig BuildAssistConfig()
+{
+UltraTauntPreset preset = SelectedTauntPreset switch
+{
+"Focus Loop (Generic)" => UltraTauntPreset.FocusLoop,
+"Champion Drakath (every 10% HP)" => UltraTauntPreset.ChampionDrakath,
+"Ultra Warden (every 5% HP)" => UltraTauntPreset.UltraWarden,
+"Ultra Avatar Tyndarius" => UltraTauntPreset.UltraAvatarTyndarius,
+"Ultra Nulgath" => UltraTauntPreset.UltraNulgath,
+"Ultra Ezrajal (Counter-Safe)" => UltraTauntPreset.UltraEzrajal,
+"Custom HP %" => UltraTauntPreset.CustomHp,
+_ => UltraTauntPreset.Off
+};
+return new PotionTauntConfig(
+preset,
+PotionTauntEngine.ParseHpThresholds(CustomTauntHps),
+AutoUseCombatPotion);
+}
+#endregion
 private bool _disposed = false;
 public void Dispose()
 {
@@ -497,6 +751,8 @@ _autoCts?.Cancel();
 _autoCts?.Dispose();
 StrongReferenceMessenger.Default.UnregisterAll(this);
 ClassRatings.FocusChanged -= OnRatingFocusChanged;
+if (_assist is not null)
+_assist.StateChanged -= OnAssistStateChanged;
 }
 _disposed = true;
 }

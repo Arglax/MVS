@@ -53,6 +53,10 @@ Command = new CountedCommand(Signal.NAV_MENU, command, feature ?? Features.MenuI
 }
 public string Header { get; }
 public System.Windows.Input.ICommand Command { get; }
+public string? Caption { get; init; }
+public bool HasCaption => !string.IsNullOrEmpty(Caption);
+public bool IsPrimary { get; init; }
+public bool IsGold { get; set; }
 }
 public sealed partial class RailAction : ObservableObject
 {
@@ -95,12 +99,13 @@ _bot = bot;
 _prefs = global::Android.App.Application.Context.GetSharedPreferences(PrefsName, FileCreationMode.Private);
 Platform.Streamer.Init(_prefs?.GetBoolean("streamerMode", false) ?? false);
 _isStreamerMode = Platform.Streamer.IsOn;
-Platform.Streamer.Changed += on => Dispatcher.UIThread.Post(() => IsStreamerMode = on);
+Platform.Streamer.Changed += _ => Dispatcher.UIThread.Post(() => IsStreamerMode = Platform.Streamer.IsOn);
 _isBotMode = _prefs?.GetBoolean("botMode", false) ?? false;
 _sidebarOn = _prefs?.GetBoolean("sidebar", true) ?? true;
 HookScriptStreamerMode();
 HookDrops();
 Bot.AutoTurnIn.Hook(bot);
+Bot.MobileLoadouts.Hook(bot);
 ScriptLoader = scriptLoader;
 ScriptLoader.PropertyChanged += OnScriptLoaderChanged;
 Pages.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasPreviousPage));
@@ -160,6 +165,7 @@ private bool _isLoggedIn;
 [ObservableProperty]
 [NotifyPropertyChangedFor(nameof(HasPage))]
 [NotifyPropertyChangedFor(nameof(PageTitle))]
+[NotifyPropertyChangedFor(nameof(HasPageHelp))]
 private ShellPage? _currentPage;
 [ObservableProperty]
 private bool _isMenuOpen;
@@ -174,6 +180,40 @@ private bool _isStreamerMode;
 public bool HasPage => CurrentPage is not null;
 public bool HasPreviousPage => Pages.Count > 1;
 public string PageTitle => CurrentPage?.Title ?? "MVS";
+public bool HasPageHelp => Views.HelpContent.For(CurrentPage) is not null;
+[RelayCommand]
+private void ShowPageHelp()
+{
+if (Views.HelpContent.For(CurrentPage) is { } entry)
+Views.HelpWindow.Show(entry, OpenBotGuide);
+}
+public void Navigate(string target)
+{
+IsMenuOpen = false;
+if (target.StartsWith("help:", StringComparison.OrdinalIgnoreCase))
+{
+if (Views.HelpContent.Pages.TryGetValue(target["help:".Length..], out Views.HelpEntry? entry))
+Views.HelpWindow.Show(entry, OpenBotGuide);
+return;
+}
+switch (target)
+{
+case "Scheduler":
+IsBotMode = true;
+OpenManaged("Scheduler");
+break;
+case "Army":
+IsBotMode = true;
+OpenArmy();
+break;
+case "Guide":
+OpenBotGuide();
+break;
+default:
+System.Diagnostics.Trace.WriteLine($"[WhatsNew] unknown target {target}");
+break;
+}
+}
 public string ToggleScriptText => ScriptLoader.ToggleScriptText;
 public bool IsScriptRunning => Ioc.Default.GetRequiredService<IScriptManager>().ScriptRunning;
 public void TogglePage(string key, Action open)
@@ -550,8 +590,21 @@ int taps = _crestTaps;
 _crestTaps = 0;
 if (taps == 1 && !SidebarOn)
 {
-RailsPeek = !RailsPeek;
+if (!RailsPeek)
+{
+RailsPeek = true;
 UsageTracker.Feature("railsPeek");
+}
+else if (CurrentPage?.Key != "Support")
+{
+UsageTracker.Feature("crestTap");
+OpenSupport();
+}
+else
+{
+CloseAllPages();
+RailsPeek = false;
+}
 }
 else if (taps == 1)
 {
@@ -584,6 +637,37 @@ private void OpenScheduledLogin()
 IsMenuOpen = false;
 ShowPage("ScheduledLogin", "Scheduled Login", Ioc.Default.GetRequiredService<ScheduledLoginViewModel>());
 }
+public void OpenGamepadSettings()
+{
+IsMenuOpen = false;
+ClosePage("Gamepad");
+ShowPage("Gamepad", "Controller / Gamepad", Ioc.Default.GetRequiredService<GamepadSettingsViewModel>(),
+() => Input.GamepadService.Instance.CancelCapture());
+}
+public void ToggleBotModeFromController()
+{
+IsMenuOpen = false;
+IsBotMode = !IsBotMode;
+}
+public void OpenQuickOrScriptsFromController()
+{
+IsMenuOpen = false;
+if (IsBotMode)
+TogglePage("Scripts", () => OpenManaged("Scripts"));
+else
+OpenQuick();
+}
+public void ToggleScriptFromController()
+{
+_ = ToggleScriptCommand.ExecuteAsync(null);
+}
+public void ToggleAutoAttackFromController()
+{
+AutoViewModel autoVm = MainMenu.AutoViewModel;
+_ = autoVm.Auto.IsRunning
+? autoVm.StopAutoAsyncCommand.ExecuteAsync(null)
+: autoVm.StartAutoAttackCommand.ExecuteAsync(null);
+}
 [RelayCommand]
 private void ConfirmExit()
 {
@@ -611,37 +695,64 @@ Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleFlashUtil>()?.PostCommand("{\"t\"
 private void BuildMenu()
 {
 MenuGroups.Clear();
-MenuGroups.Add(new ShellMenuGroup("Game", new[]
-{
-new ShellMenuEntry("Bot tools guide", new RelayCommand(OpenBotGuide), "menuBotGuide"),
-new ShellMenuEntry("Open Bank", new RelayCommand(OpenBank), "menuBank"),
-new ShellMenuEntry("Graphics & Performance", new RelayCommand(() => ShowPage("Graphics", "Graphics & Performance", Ioc.Default.GetRequiredService<GraphicsViewModel>())), "menuGraphics"),
-new ShellMenuEntry("Scheduled Login (Daily AC)", new RelayCommand(OpenScheduledLogin), "menuOther"),
-new ShellMenuEntry("Game options", new RelayCommand(() => { IsMenuOpen = false; CloseAllPages(); Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleFlashUtil>()?.PostCommand("{\"t\":\"gameopts\"}"); }), "menuGameOptions"),
-new ShellMenuEntry("Quick actions & travel", new RelayCommand(() => { IsMenuOpen = false; OpenQuick(); }), "menuQuick"),
-new ShellMenuEntry("Headless mode (tap to wake)", new RelayCommand(() => { IsMenuOpen = false; CloseAllPages(); Platform.Headless.Enter(); }), "menuHeadless")
-}));
+Dictionary<string, ShellMenuEntry> skua = new();
 foreach (IMainMenuItemViewModel item in MainMenu.MainMenuItems)
 {
 if (item.Header is "Plugins" or "Bank")
 continue;
-List<ShellMenuEntry> entries = new();
-if (item.SubItems is { Count: > 0 })
-{
-foreach (IMainMenuItemViewModel sub in item.SubItems)
+IEnumerable<IMainMenuItemViewModel> subs = item.SubItems is { Count: > 0 } ? item.SubItems : new[] { item };
+foreach (IMainMenuItemViewModel sub in subs)
 {
 if (!DesktopOnlyEntries.Contains(sub.Header) && !OnRails.Contains(sub.Header)
 && (Platform.DevMode.IsOn || !DeveloperEntries.Contains(sub.Header)))
-entries.Add(new ShellMenuEntry(sub.Header, sub.Command));
+skua.TryAdd(sub.Header, new ShellMenuEntry(sub.Header, sub.Command));
 }
 }
-else
+void Group(string header, params object[] parts)
 {
-entries.Add(new ShellMenuEntry(item.Header, item.Command));
+List<ShellMenuEntry> entries = new();
+foreach (object part in parts)
+{
+if (part is ShellMenuEntry own)
+entries.Add(own);
+else if (part is string name && skua.Remove(name, out ShellMenuEntry? found))
+entries.Add(found);
+}
+if (header == "Only in MVS")
+{
+foreach (ShellMenuEntry entry in entries)
+entry.IsGold = true;
 }
 if (entries.Count > 0)
-MenuGroups.Add(new ShellMenuGroup(item.Header, entries));
+MenuGroups.Add(new ShellMenuGroup(header, entries));
 }
+Group("MVS look",
+new ShellMenuEntry("Use Arglax's settings", new RelayCommand(() => { IsMenuOpen = false; Platform.MvsLook.Apply(Platform.MvsLook.Recommended); }), "menuOther")
+{ Caption = "Turns on the recommended MVS look and features", IsPrimary = true },
+new ShellMenuEntry("Back to stock game UI", new RelayCommand(() => { IsMenuOpen = false; Platform.MvsLook.Apply(Platform.MvsLook.Stock); }), "menuOther")
+{ Caption = "Turns the MVS look off" });
+Group("Only in MVS",
+new ShellMenuEntry("Controller / Gamepad", new RelayCommand(OpenGamepadSettings), "menuOther"),
+new ShellMenuEntry("Quick loadouts (5 slots)", new RelayCommand(() => { IsMenuOpen = false; CloseAllPages(); Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleFlashUtil>()?.PostCommand("{\"t\":\"loadoutsPanel\"}"); }), "menuOther"),
+new ShellMenuEntry("Quick actions & travel", new RelayCommand(() => { IsMenuOpen = false; OpenQuick(); }), "menuQuick"),
+new ShellMenuEntry("Game options", new RelayCommand(() => { IsMenuOpen = false; CloseAllPages(); Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleFlashUtil>()?.PostCommand("{\"t\":\"gameopts\"}"); }), "menuGameOptions"),
+new ShellMenuEntry("Scheduled Login (Daily AC)", new RelayCommand(OpenScheduledLogin), "menuOther"),
+new ShellMenuEntry("Headless mode (tap to wake)", new RelayCommand(() => { IsMenuOpen = false; CloseAllPages(); Platform.Headless.Enter(); }), "menuHeadless"),
+new ShellMenuEntry("Graphics & Performance", new RelayCommand(() => ShowPage("Graphics", "Graphics & Performance", Ioc.Default.GetRequiredService<GraphicsViewModel>())), "menuGraphics"));
+Group("Scripts", "Script Loader", "Scheduler", "Script Repo");
+Group("Fight", "Skills", "Stats", "Runtime", "Auto");
+Group("Items",
+"Loadouts Manager",
+"Loader", "Grabber", "Current Drops", "Junk Items", "Fast Travel");
+Group("Accounts and Army", "Army", "Butler");
+Group("Game",
+new ShellMenuEntry("Open Bank", new RelayCommand(OpenBank), "menuBank"));
+Group("Help",
+new ShellMenuEntry("Support the developer", new RelayCommand(() => { IsMenuOpen = false; OpenSupport(); }), "menuOther"),
+new ShellMenuEntry("Bot tools guide", new RelayCommand(OpenBotGuide), "menuBotGuide"),
+new ShellMenuEntry("What's new", new RelayCommand(() => { IsMenuOpen = false; Views.WhatsNewWindow.ShowNow(); }), "menuOther"),
+"Logs", "Notification Center");
+Group("More", skua.Values.ToArray<object>());
 List<ShellMenuEntry> pluginEntries = new() { new ShellMenuEntry("Manage Plugins", new RelayCommand(() => OpenManaged("Plugins")), "menuManagePlugins") };
 foreach (IMainMenuItemViewModel plugin in MainMenu.Plugins.Where(p => p.Header != "View Plugins"))
 pluginEntries.Add(new ShellMenuEntry(plugin.Header, plugin.Command, "menuPlugin"));
@@ -653,7 +764,7 @@ new ShellMenuEntry("Exit MVS", ConfirmExitCommand, "menuOther")
 }
 private static readonly HashSet<string> DesktopOnlyEntries = new() { "HotKeys", "Interceptor" };
 private static readonly HashSet<string> DeveloperEntries = new() { "Console", "Spammer", "Logger" };
-private static readonly HashSet<string> OnRails = new() { "Script Loader", "Game", "Loader", "Grabber", "Logs", "Fast Travel" };
+private static readonly HashSet<string> OnRails = new() { "Game" };
 private RailAction? _dropsAction;
 private static void ToggleDrops()
 => Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleFlashUtil>()?.PostCommand("{\"t\":\"drops\"}");
@@ -669,6 +780,10 @@ _ = Task.Run(() =>
 try { flash.Call("mvsDropsOn", true); }
 catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[Drops] {ex.Message}"); }
 });
+}
+else if (function == "mvsPadNav" && args is { Length: > 0 })
+{
+Input.GamepadService.Instance.SetGameNav(args[0]?.ToString() == "1");
 }
 else if (function == "mvsDrops" && args is { Length: > 0 })
 {
@@ -735,12 +850,27 @@ OnPropertyChanged(nameof(IsScriptRunning));
 }
 private bool _wasLoggedIn;
 private int _refreshingStatus;
+private DateTime _lastBgStatusUtc = DateTime.MinValue;
+private bool _wasInBackground;
 private string? _lastPostedStatus;
 private bool _lastPostedLoggedIn;
 private bool _lastPostedRunning;
 private string? _lastPostedToggle;
 private void RefreshStatus()
 {
+bool inBg = Platform.BotControl.InBackground;
+if (inBg)
+{
+_wasInBackground = true;
+if ((DateTime.UtcNow - _lastBgStatusUtc).TotalSeconds < 6)
+return;
+_lastBgStatusUtc = DateTime.UtcNow;
+}
+else if (_wasInBackground)
+{
+_wasInBackground = false;
+_lastBgStatusUtc = DateTime.MinValue;
+}
 if (Interlocked.CompareExchange(ref _refreshingStatus, 1, 0) != 0)
 return;
 _ = Task.Run(() =>
@@ -765,6 +895,7 @@ Platform.Streamer.RememberOwn(realName, _bot.Player.Guild);
 string name = loggedIn && IsStreamerMode ? Platform.Streamer.HeaderAlias : realName;
 string map = loggedIn ? _bot.Map.Name : string.Empty;
 text = loggedIn ? $"{name} · {map} · {_bot.Player.Cell}" : "Not logged in";
+if (!Platform.BotControl.InBackground)
 PostStreamerMode();
 IScriptManager scripts = Ioc.Default.GetRequiredService<IScriptManager>();
 Platform.ArmyRunAll.Poll(loggedIn);

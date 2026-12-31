@@ -4,7 +4,7 @@ Thank you for your interest in improving MoVibeSkua (MVS). This guide explains w
 
 ## What this repository contains
 
-`src/` holds the **full source of MVS**: the Android app, the game page and in-game interface, the scripting core and the bundled plugins.
+`src/` holds the **full source of MVS**: the Android app, the game page and in-game interface, the scripting core and the bundled plugins. It is version **2.4.1**, one version behind the newest app.
 
 | Folder | Purpose |
 | :--- | :--- |

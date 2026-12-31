@@ -368,6 +368,7 @@ public bool PostCommand(string json) => Host.Control.Post(json);
 public void TrimCaches()
 {
 _readCache.Clear();
+_withCounts.Clear();
 }
 public void Dispose()
 {

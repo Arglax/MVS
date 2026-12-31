@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
+using Skua.App.Avalonia.ViewModels.CoreBotsOptions;
 using Skua.App.Avalonia.ViewModels.Options;
 using Skua.App.Avalonia.Services;
 using Skua.Core.Interfaces;
@@ -13,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Threading.Tasks;
 namespace Skua.App.Avalonia.AppStartup;
 internal class Options
 {
@@ -47,7 +49,9 @@ private static readonly Dictionary<string, string> GameOptionDescriptions = new(
 { "LoginTimeout", "Maximum seconds to wait for authentication and world loading." },
 { "SkipCutscenes", "Automatically skips in-game story cutscenes and dialogs." },
 { "HeadlessMode", "Collapses the Flash viewport to 1x1 pixel to drastically reduce CPU and RAM." },
-{ "ReloginServer", "The preferred server to reconnect to during auto-relogin." }
+{ "ReloginServer", "The preferred server to reconnect to during auto-relogin." },
+{ "PrivateRooms", "Join private rooms (e.g. map-100000) instead of public rooms. Syncs with CoreBots Options for the logged-in account." },
+{ "PrivateNumber", "Room number for private rooms (1000-99999 for shared private, 100000+ for random private). Syncs with CoreBots Options." }
 };
 private static string GetGameOptionDescription(string binding) =>
 GameOptionDescriptions.TryGetValue(binding, out string? desc) ? desc : string.Empty;
@@ -72,18 +76,23 @@ options.Add(CreateOptionItem<bool>(s, prop.Name, "1", new RelayCommand<bool>(b =
 if (prop.Name == nameof(IScriptOption.AutoRelogin))
 ScriptOption.UserAutoReloginChanged?.Invoke(b);
 prop.SetValue(scriptOpt, b);
+if (prop.Name == nameof(IScriptOption.PrivateRooms))
+_ = Task.Run(() => CoreBotsViewModel.TryUpdateRoomOptionsOnDisk(b, null));
 })));
 }
 else if (pi.PropertyType == typeof(string))
 options.Add(CreateOptionItem<string>(s, pi.Name, "2", new RelayCommand<string>(value => pi.SetValue(scriptOpt, value))));
 else if (pi.PropertyType == typeof(int))
 {
-string? suffixText = pi.Name == nameof(IScriptOption.SetFPS) ? "FPS" : pi.Name == nameof(IScriptOption.ScriptWatchdogTimeout) ? "s" : null;
-options.Add(CreateOptionItemWithSuffix<int>(s, pi.Name, "3", suffixText, new RelayCommand<string>(value =>
+PropertyInfo prop = pi;
+string? suffixText = prop.Name == nameof(IScriptOption.SetFPS) ? "FPS" : prop.Name == nameof(IScriptOption.ScriptWatchdogTimeout) ? "s" : null;
+options.Add(CreateOptionItemWithSuffix<int>(s, prop.Name, "3", suffixText, new RelayCommand<string>(value =>
 {
 if (!int.TryParse(value, out int result))
 return;
-pi.SetValue(scriptOpt, result);
+prop.SetValue(scriptOpt, result);
+if (prop.Name == nameof(IScriptOption.PrivateNumber))
+_ = Task.Run(() => CoreBotsViewModel.TryUpdateRoomOptionsOnDisk(null, result));
 })));
 }
 }

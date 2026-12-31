@@ -33,7 +33,7 @@ rows.Add(new CheckRow("Android", f.Android.Length > 0 ? "Android " + f.Android :
 f.Sdk <= 0 ? -1 : f.Sdk < MinSdk ? 0 : f.Sdk < RecSdk ? 1 : 2, 0, "Android"));
 int gb = f.RamMb <= 0 ? 0 : RamSizes.FirstOrDefault(s => s * 1024 >= f.RamMb, (int)Math.Ceiling(f.RamMb / 1024.0));
 rows.Add(new CheckRow("[ram|RAM]", gb > 0 ? gb + " GB" : Unread, "", MinRamGb + " GB", RecRamGb + " GB or more",
-"About 1 GB more for each extra Army client",
+"Army: 2 clients on 8 GB, 4 on 12 GB or more",
 gb <= 0 ? -1 : gb < MinRamGb ? 0 : gb < RecRamGb ? 1 : 2, gb > 0 ? (double)gb / RecRamGb : 0, "RAM"));
 double ghz = f.MaxKhz / 1e6;
 string bits = f.Is64 == true ? (f.IsArm ? "64-bit ARM" : "64-bit") : f.Is64 == false ? "32-bit" : "";

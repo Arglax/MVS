@@ -23,6 +23,7 @@ private string _lastKnownRoom = "1";
 private volatile string _lastServer = "";
 private bool _lastOffGoto;
 private string _lastClassName = "";
+private string _lastMapName = "";
 private DateTime _lastClassCheck = DateTime.MinValue;
 public string CurrentServer => _lastServer;
 private bool _wasLoggedIn;
@@ -83,6 +84,7 @@ return WriteNow();
 }
 public void Start()
 {
+Stop();
 DebugLog.Log("Broadcaster", "Start: polling watcher + Logout event");
 _cts = new CancellationTokenSource();
 _bot.Events.Logout += OnLogout;
@@ -147,7 +149,18 @@ finally { _publishing = false; }
 catch
 {
 }
-token.WaitHandle.WaitOne(AppContext.GetData("mvs.lowPower") is true ? 1000 : 250);
+try
+{
+token.WaitHandle.WaitOne(AppContext.GetData("mvs.lowPower") is true ? 1000 : 500);
+}
+catch (ObjectDisposedException)
+{
+break;
+}
+catch (OperationCanceledException)
+{
+break;
+}
 }
 }, token);
 }
@@ -156,6 +169,7 @@ public void Stop()
 _bot.Events.Logout -= OnLogout;
 _cts?.Cancel();
 try { _watcher?.Wait(2000); } catch { }
+_watcher = null;
 _cts?.Dispose();
 _cts = null;
 }
@@ -188,7 +202,8 @@ bool checkClass;
 lock (_writeLock)
 {
 checkClass = !username.Equals(_lastUsername, StringComparison.OrdinalIgnoreCase) ||
-(DateTime.UtcNow - _lastClassCheck).TotalSeconds >= 2;
+!mapName.Equals(_lastMapName, StringComparison.OrdinalIgnoreCase) ||
+(DateTime.UtcNow - _lastClassCheck).TotalSeconds >= 15;
 }
 string? className = null;
 if (checkClass)
@@ -197,8 +212,17 @@ try { className = player.CurrentClass?.Name; }
 catch { }
 }
 string fullName = SafeGet(() => map?.FullName) ?? "";
+int roomNumber = 0;
+try { roomNumber = map?.RoomNumber ?? 0; } catch { }
 string cell = player.Cell ?? "Enter";
 string pad = player.Pad ?? "Spawn";
+bool swapping = false;
+if (AppContext.GetData("mvs.quickSwap") is true && AppContext.GetData("mvs.quickSwapCell") is string heldCell)
+{
+swapping = true;
+cell = heldCell;
+pad = AppContext.GetData("mvs.quickSwapPad") as string ?? pad;
+}
 string following = SafeGet(_followingProvider) ?? "";
 string? scriptName = SafeGet(_scriptNameProvider);
 string declined = SafeGet(_declinedProvider) ?? "";
@@ -221,6 +245,7 @@ _lastClassName = "";
 _lastClassCheck = DateTime.MinValue;
 }
 _lastUsername = username;
+_lastMapName = mapName;
 if (checkClass)
 {
 _lastClassCheck = DateTime.UtcNow;
@@ -233,7 +258,7 @@ Pid = Environment.ProcessId,
 Server = server,
 ClassName = _lastClassName,
 Map = mapName,
-Room = ResolveRoom(fullName),
+Room = ResolveRoom(fullName, roomNumber),
 Cell = cell,
 Pad = pad,
 LoggedIn = true,
@@ -245,12 +270,16 @@ ScriptOn = scriptName != null,
 ScriptName = scriptName ?? "",
 Declined = declined,
 Parking = parking,
+Swapping = swapping,
 SendAllTarget = _sendAllTarget,
 SendAllCommand = _sendAllCommand,
 SendAllRecipients = _sendAllRecipients.ToList(),
 SendAllIssuedUtcTicks = _sendAllIssuedUtcTicks,
 };
 bool written = WriteIfChanged(data);
+AppContext.SetData("mvs.butlerFollowers", _followers.Count);
+if (written && swapping)
+AppContext.SetData("mvs.quickSwapPublished", true);
 if (written)
 _publishedVersion = version;
 if (written && _sendAllPending)
@@ -289,6 +318,11 @@ Followers = _followers.ToList(),
 WriteIfChanged(data);
 _lastClassName = "";
 _lastClassCheck = DateTime.MinValue;
+_lastKnownRoom = "";
+_sendAllPending = false;
+_sendAllTarget = "";
+_sendAllCommand = "";
+_sendAllRecipients.Clear();
 }
 }
 catch
@@ -319,7 +353,7 @@ return true;
 DebugLog.Log("Broadcaster", $"WRITE FAILED: {DebugLog.Describe(data)}");
 return false;
 }
-private string ResolveRoom(string fullName)
+private string ResolveRoom(string fullName, int roomNumber)
 {
 try
 {
@@ -332,6 +366,12 @@ if (room.All(char.IsDigit))
 _lastKnownRoom = room;
 return room;
 }
+}
+if (roomNumber > 0)
+{
+string room = roomNumber.ToString();
+_lastKnownRoom = room;
+return room;
 }
 }
 catch

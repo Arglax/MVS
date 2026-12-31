@@ -7,6 +7,7 @@ public sealed record PlayerDisconnectedMessage();
 public sealed record LogoutRequestedMessage();
 public sealed record LoginMessage(string Username);
 public sealed record PlayerDeathMessage();
+public sealed record PlayerHealthMessage(int Health);
 public sealed record MonsterKilledMessage(int MapID);
 public sealed record QuestAcceptedMessage(int QuestID);
 public sealed record QuestTurninMessage(int QuestID);

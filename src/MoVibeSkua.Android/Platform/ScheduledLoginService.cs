@@ -87,6 +87,18 @@ Trace.WriteLine($"[ScheduledLogin] notify result failed: {ex.Message}");
 }
 private static void StartForegroundCompat(Context context, Intent intent)
 {
+if (MainActivity.Current is not null && !BotControl.InBackground)
+{
+try
+{
+context.StartService(intent);
+return;
+}
+catch (Java.Lang.IllegalStateException ex)
+{
+Trace.WriteLine($"[ScheduledLogin] plain start refused: {ex.Message}");
+}
+}
 if (Build.VERSION.SdkInt >= BuildVersionCodes.O)
 context.StartForegroundService(intent);
 else
@@ -120,10 +132,21 @@ _currentText = intent?.GetStringExtra(ExtraStatusText) ?? "Running daily schedul
 else
 _currentText = "Checking schedule requirements...";
 Notification notification = BuildNotification(_currentText, pendingLaunchIntent: null);
+try
+{
 if (OperatingSystem.IsAndroidVersionAtLeast(34))
 StartForeground(NotificationId, notification, ForegroundService.TypeSpecialUse);
 else
 StartForeground(NotificationId, notification);
+}
+catch (Exception ex) when (ex.GetType().Name is "ForegroundServiceStartNotAllowedException" or "ForegroundServiceTypeNotAllowedException" or "SecurityException")
+{
+Trace.WriteLine($"[ScheduledLogin] foreground start refused: {ex.Message}");
+if (action != ActionRunManual)
+ScheduledLoginStore.RecordRunResult("Skipped: Android refused the background start", this);
+StopSelf(startId);
+return StartCommandResult.NotSticky;
+}
 IsRunning = true;
 AcquireLocks();
 if (action == ActionRunManual)
@@ -141,6 +164,16 @@ if (!check.Ok)
 Trace.WriteLine($"[ScheduledLogin] preflight skipped: {check.Reason}");
 ScheduledLoginStore.RecordRunResult(check.Reason, this);
 NotifyResult(this, "Scheduled Login skipped", check.Reason);
+StopForegroundSafe();
+StopSelf(startId);
+return StartCommandResult.NotSticky;
+}
+if (ScheduledLoginRunner.InUseReason(this) is { } inUse)
+{
+string skipped = $"Skipped: {inUse}";
+Trace.WriteLine($"[ScheduledLogin] {skipped}");
+ScheduledLoginStore.RecordRunResult(skipped, this);
+NotifyResult(this, "Scheduled Login skipped", skipped);
 StopForegroundSafe();
 StopSelf(startId);
 return StartCommandResult.NotSticky;

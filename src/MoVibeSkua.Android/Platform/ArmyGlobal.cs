@@ -14,6 +14,7 @@ public sealed class Settings
 public long Rev { get; set; }
 public bool On { get; set; }
 public bool? AnimationsOff { get; set; }
+public bool? FreeHiddenGraphics { get; set; }
 public int? TargetFps { get; set; }
 public string? Dpr { get; set; }
 public string? Quality { get; set; }
@@ -26,6 +27,7 @@ private static readonly string[] AnimationOptions =
 private static readonly object Gate = new();
 private static Timer? _timer;
 private static long _appliedRev = -1;
+private static DateTime _lastFileWriteUtc = DateTime.MinValue;
 private static int _applying;
 private static bool _animationsPending;
 private static string PathOf => Path.Combine(global::Android.App.Application.Context.FilesDir!.AbsolutePath, "army", "global.json");
@@ -76,6 +78,8 @@ _ = ThreadPool.QueueUserWorkItem(_ => ApplyAnimations());
 public static bool IsOn => Load().On;
 public static bool? AnimationsOff => Load().AnimationsOff;
 public static void SetAnimationsOff(bool off) => Update(s => s.AnimationsOff = off);
+public static bool FreeHiddenGraphics => Load().FreeHiddenGraphics != false;
+public static void SetFreeHiddenGraphics(bool on) => Update(s => s.FreeHiddenGraphics = on);
 public static void SetSameForAll(bool on, ViewModels.GraphicsViewModel graphics)
 {
 Update(s =>
@@ -105,7 +109,7 @@ public static void Start()
 {
 if (_timer is not null)
 return;
-_timer = new Timer(_ => Tick(), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(2));
+_timer = new Timer(_ => Tick(), null, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(4));
 }
 public static void OnLogin()
 {
@@ -116,6 +120,13 @@ private static void Tick()
 {
 try
 {
+string path = PathOf;
+if (!File.Exists(path))
+return;
+DateTime writeUtc = File.GetLastWriteTimeUtc(path);
+if (writeUtc == _lastFileWriteUtc)
+return;
+_lastFileWriteUtc = writeUtc;
 Settings s = Load();
 if (s.Rev == 0 || s.Rev == _appliedRev)
 return;

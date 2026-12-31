@@ -71,7 +71,19 @@ public string LocalFile => _localFileOverride ?? Info.LocalFile;
 public string FilePath => Info.FilePath;
 public bool IsCustom { get; }
 public string DisplayPath => IsCustom ? LocalFile : ScriptPath;
-public string ListPath => IsCustom ? LocalFile : FilePath;
+public string ListPath => IsCustom ? FormatCustomPath(LocalFile) : FilePath;
+private static string FormatCustomPath(string path)
+{
+try
+{
+string importedDir = Path.GetFullPath(Path.Combine(ClientFileSources.SkuaDIR, "Imported"));
+string full = Path.GetFullPath(path);
+if (full.StartsWith(importedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+return "Imported/" + Path.GetRelativePath(importedDir, full).Replace('\\', '/');
+}
+catch { }
+return path;
+}
 public string WrappablePath => ListPath.Replace("\\", "\\\u200B").Replace("/", "/\u200B");
 private bool DownloadedFileExists => File.Exists(LocalFile);
 public string ScriptPath => Path.Combine(ClientFileSources.SkuaScriptsDIR, FilePath.Replace("/", "\\"));

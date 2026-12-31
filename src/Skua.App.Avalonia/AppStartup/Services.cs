@@ -147,6 +147,7 @@ services.AddTransient<AdvancedSkillsViewModel>();
 services.AddTransient<AdvancedSkillEditorViewModel>();
 services.AddTransient<SavedAdvancedSkillsViewModel>();
 services.AddTransient<SkillRulesViewModel>();
+services.AddSingleton<Skua.Core.Skills.UltraPubAssistService>();
 services.AddSingleton<AutoViewModel>();
 services.AddTransient<BoostsViewModel>();
 services.AddTransient<ScriptStatsViewModel>();

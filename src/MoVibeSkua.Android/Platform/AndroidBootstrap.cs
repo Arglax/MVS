@@ -20,6 +20,7 @@ _prepared = true;
 try
 {
 Directory.CreateDirectory(ClientFileSources.SkuaDIR);
+Directory.CreateDirectory(ClientFileSources.LegacySkuaDIR);
 string version = context.PackageManager?.GetPackageInfo(context.PackageName!, 0)?.LastUpdateTime.ToString() ?? "0";
 ReferenceDirectory = Path.Combine(context.FilesDir!.AbsolutePath, "script-refs");
 string stamp = Path.Combine(ReferenceDirectory, ".stamp");
@@ -40,6 +41,8 @@ Skua.Core.Utils.Link.Opener = OpenWebLink;
 CopyAssetFolder(context, "seed", ClientFileSources.SkuaDIR, overwrite: false);
 CopyAssetFolder(context, "plugins", ClientFileSources.SkuaPluginsDIR, overwrite: Army.IsFirst);
 Skua.Core.Plugins.PluginManager.StartupFilter = BundledPluginFilter(context);
+if (Army.IsFirst)
+ScriptPackImport.ImportPending(context);
 }
 catch (Exception ex)
 {

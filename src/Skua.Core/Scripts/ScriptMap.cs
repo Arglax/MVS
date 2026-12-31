@@ -53,13 +53,24 @@ if (!Loaded)
 return string.Empty;
 try
 {
+string? areaName = Flash.GetGameObject("world.strAreaName")?.Trim('"', ' ');
+if (!string.IsNullOrEmpty(areaName) &&
+!areaName.Equals("null", StringComparison.OrdinalIgnoreCase) &&
+areaName.Contains('-'))
+return areaName;
+}
+catch { }
+try
+{
 string? raw = Flash.GetGameObject("ui.mcInterface.areaList.title.t1.text")?.Replace("\"", string.Empty).Trim();
 if (!string.IsNullOrEmpty(raw) && raw != "null")
 {
 string area = raw.Split(' ', StringSplitOptions.RemoveEmptyEntries).Last().Trim();
 if (area.StartsWith("Area:", StringComparison.OrdinalIgnoreCase))
 area = area["Area:".Length..].Trim();
-if (!string.IsNullOrEmpty(area) && !area.Equals("null", StringComparison.OrdinalIgnoreCase))
+int dash = area.LastIndexOf('-');
+bool hasRoom = dash > 0 && dash < area.Length - 1 && area.AsSpan(dash + 1).IndexOfAnyExceptInRange('0', '9') < 0;
+if (hasRoom && !area.Equals("null", StringComparison.OrdinalIgnoreCase))
 return area;
 }
 }

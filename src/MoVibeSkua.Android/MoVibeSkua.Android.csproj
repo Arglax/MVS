@@ -10,10 +10,11 @@
     <AssemblyName>MoVibeSkua</AssemblyName>
     <ApplicationId>com.arglax.movibeskua</ApplicationId>
     <ApplicationTitle>MoVibeSkua</ApplicationTitle>
-    <ApplicationVersion>23</ApplicationVersion>
-    <ApplicationDisplayVersion>2.2.0</ApplicationDisplayVersion>
+    <ApplicationVersion>28</ApplicationVersion>
+    <ApplicationDisplayVersion>2.4.1</ApplicationDisplayVersion>
     <RuntimeIdentifiers Condition="'$(Configuration)' == 'Release'">android-arm64</RuntimeIdentifiers>
     <RuntimeIdentifiers Condition="'$(Configuration)' != 'Release'">android-arm64;android-x64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(MVS_ABIS)' != ''">$(MVS_ABIS)</RuntimeIdentifiers>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
@@ -41,6 +42,7 @@
     <PackageReference Include="Material.Icons" />
     <PackageReference Include="Material.Icons.Avalonia" />
     <PackageReference Include="Xamarin.AndroidX.Webkit" />
+    <PackageReference Include="Xamarin.GooglePlayServices.MLKit.Text.Recognition" VersionOverride="119.0.2.1" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Skua.Core\Skua.Core.csproj" />
@@ -75,6 +77,14 @@
     <EmbeddedResource Include="$(DesktopAppDir)Assets\class-ratings.json" LogicalName="class-ratings.json" Condition="Exists('$(DesktopAppDir)Assets\class-ratings.json')" />
     <AndroidAsset Include="firebase.json" Link="Assets\firebase.json" Condition="Exists('firebase.json')" />
   </ItemGroup>
+  <Target Name="CheckAttribution" BeforeTargets="BeforeBuild">
+    <PropertyGroup>
+      <NoticePath>$(MSBuildProjectDirectory)\..\NOTICE</NoticePath>
+      <NoticeText Condition="Exists('$(NoticePath)')">$([System.IO.File]::ReadAllText('$(NoticePath)'))</NoticeText>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(NoticePath)') Or !$(NoticeText.Contains('Arglax'))"
+           Text="NOTICE with the attribution to Arglax is missing. Restore the NOTICE file at the repository root (see AGENTS.md)." />
+  </Target>
   <PropertyGroup>
     <PluginOutput>bin\$(Configuration)\net10.0\</PluginOutput>
   </PropertyGroup>
@@ -94,7 +104,13 @@
              Targets="Build"
              Properties="Configuration=$(Configuration);TargetFramework=net10.0"
              RemoveProperties="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSelfContained" />
+    <MSBuild Projects="..\Skua.Plugin.ClassAI\Skua.Plugin.ClassAI.csproj"
+             Condition="!Exists('..\Skua.Plugin.ClassAI\$(PluginOutput)Skua.Plugin.ClassAI.dll')"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);TargetFramework=net10.0"
+             RemoveProperties="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSelfContained" />
     <ItemGroup>
+      <_BundledPlugin Include="..\Skua.Plugin.ClassAI\$(PluginOutput)Skua.Plugin.ClassAI.dll" />
       <_BundledPlugin Include="..\Skua.Plugin.DailyTracker\$(PluginOutput)Skua.Plugin.DailyTracker.dll" />
       <_BundledPlugin Include="..\Skua.Plugin.ButlerV5\$(PluginOutput)ButlerV5.dll" />
       <_BundledPlugin Include="..\Skua.Plugin.Cosmetics\$(PluginOutput)Skua.Plugin.Cosmetics.dll" />

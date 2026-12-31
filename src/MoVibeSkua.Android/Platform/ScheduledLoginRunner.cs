@@ -110,6 +110,28 @@ catch { }
 }
 SetStatus(reason);
 }
+public static string? InUseReason(Context context)
+{
+bool open = MainActivity.Current is not null;
+if (open && !BotControl.InBackground)
+return "MVS is open on screen";
+return BusyReason(context) ?? (open && Army.ReadStatus(1)?.LoggedIn == true ? "a character is already logged in" : null);
+}
+private static string? BusyReason(Context context)
+{
+try
+{
+if (Ioc.Default.GetService<IScriptManager>()?.ScriptRunning == true)
+return "a script is running";
+if (Ioc.Default.GetService<IScriptAuto>()?.IsRunning == true)
+return "Auto Attack is running";
+}
+catch (InvalidOperationException ex)
+{
+Trace.WriteLine($"[ScheduledLogin] services not ready: {ex.Message}");
+}
+return Army.RunningClients(context).Keys.Any(slot => slot > 1) ? "army clients are running" : null;
+}
 private static void SetStatus(string text)
 {
 CurrentStatus = text;
@@ -154,10 +176,9 @@ return;
 }
 if (!manual)
 {
-IScriptManager? scripts = Ioc.Default.GetService<IScriptManager>();
-if (scripts?.ScriptRunning == true)
+if (BusyReason(context) is { } busy)
 {
-finalStatus = "Skipped: Another bot script is currently running";
+finalStatus = $"Skipped: {busy}";
 autoExit = false;
 return;
 }
@@ -177,6 +198,12 @@ SetStatus("Waiting for game engine (Ruffle)...");
 if (!await WaitForGameReadyAsync(flash, bot, ct).ConfigureAwait(false))
 {
 finalStatus = "Failed: Game engine did not become ready in time";
+return;
+}
+if (!manual && bot.Player.LoggedIn && bot.Player.Playing && !string.IsNullOrWhiteSpace(bot.Player.Username))
+{
+finalStatus = "Skipped: a character is already logged in";
+autoExit = false;
 return;
 }
 if (bot.Player.LoggedIn

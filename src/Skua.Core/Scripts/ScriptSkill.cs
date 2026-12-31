@@ -102,6 +102,8 @@ public void Stop()
 {
 _provider?.Stop();
 _skillsCTS?.Cancel();
+IsPaused = false;
+_pauseEvent.Set();
 Wait.ForTrue(() => !TimerRunning, 2);
 }
 public void Pause()
@@ -199,6 +201,10 @@ SkillUseMode = SkillUseMode.UseIfAvailable;
 }
 private int _lastRank = -1;
 private long _lastHealCheck;
+private int _lastHeal = -1;
+private long _lastHealAt;
+private long _healBlockedUntil;
+private bool _healedLastPass;
 private SkillInfo[] _playerSkills = null!;
 private async Task _Timer(CancellationToken token)
 {
@@ -257,15 +263,35 @@ ts.Value = _playerSkills[k++]?.LastUse ?? 0;
 _lastRank = Player.CurrentClassRank;
 if (token.IsCancellationRequested)
 return;
-if (_provider is AdvancedSkillProvider advanced && !Combat.StopAttacking
+bool healedLastPass = _healedLastPass;
+_healedLastPass = false;
+if (_provider is AdvancedSkillProvider advanced && !Combat.StopAttacking && !healedLastPass
+&& Environment.TickCount64 >= _healBlockedUntil
 && Environment.TickCount64 - _lastHealCheck >= 300)
 {
 _lastHealCheck = Environment.TickCount64;
 int heal = advanced.FindUrgentHeal(CanUseSkill);
-if (heal >= 0 && (_playerSkills is null || heal >= _playerSkills.Length || _playerSkills[heal].IsOk))
+if (heal >= 0 && (heal == 5 || _playerSkills is null || heal >= _playerSkills.Length || _playerSkills[heal].IsOk))
 {
+int cooldown = _playerSkills is not null && heal < _playerSkills.Length ? _playerSkills[heal].Cooldown : 0;
+if (heal == _lastHeal && Environment.TickCount64 - _lastHealAt < Math.Max(1000, cooldown / 2))
+{
+_lastHeal = -1;
+_healBlockedUntil = Environment.TickCount64 + 3000;
+System.Diagnostics.Trace.WriteLine($"[Skills] heal {heal} refused by the game: rotation only for 3 s");
+}
+else
+{
+_lastHeal = heal;
+_lastHealAt = Environment.TickCount64;
+_healedLastPass = true;
 this.UseSkill(heal);
 return;
+}
+}
+else
+{
+_lastHeal = -1;
 }
 }
 (int index, int skillS) = _provider!.GetNextSkill();
@@ -274,7 +300,7 @@ return;
 switch (_provider?.ShouldUseSkill(index, CanUseSkill(skillS)))
 {
 case true:
-if (_playerSkills is not null && skillS < _playerSkills.Length && !_playerSkills[skillS].IsOk)
+if (skillS != 5 && _playerSkills is not null && skillS < _playerSkills.Length && !_playerSkills[skillS].IsOk)
 {
 break;
 }
@@ -286,7 +312,7 @@ if (indexS == -1 || skill == -1)
 break;
 if (_provider.ShouldUseSkill(indexS, CanUseSkill(skill)) != true)
 break;
-if (_playerSkills is not null && skill < _playerSkills.Length && !_playerSkills[skill].IsOk)
+if (skill != 5 && _playerSkills is not null && skill < _playerSkills.Length && !_playerSkills[skill].IsOk)
 {
 break;
 }
@@ -305,10 +331,20 @@ if ((Options.AttackWithoutTarget || CanUseSkill(skill)) && !Combat.StopAttacking
 this.UseSkill(skill);
 break;
 case SkillUseMode.WaitForCooldown:
-if (Options.AttackWithoutTarget || (skill != -1 && Wait.ForTrue(() => CanUseSkill(skill), null, SkillTimeout, SkillInterval) && !Combat.StopAttacking))
+if (Options.AttackWithoutTarget || (skill != -1 && WaitUntilUsable(skill) && !Combat.StopAttacking))
 this.UseSkill(skill);
 break;
 }
+}
+bool WaitUntilUsable(int skill)
+{
+int cooldown = _playerSkills is not null && skill < _playerSkills.Length ? _playerSkills[skill].Cooldown : 10000;
+long holdUntil = Environment.TickCount64 + Math.Max(0, cooldown) + 5000;
+bool usable = false;
+Wait.ForTrue(() => (usable = CanUseSkill(skill)) || token.IsCancellationRequested || Environment.TickCount64 >= holdUntil, null, SkillTimeout, SkillInterval);
+if (!usable && Environment.TickCount64 >= holdUntil && Player.HasTarget)
+System.Diagnostics.Trace.WriteLine($"[Skills] skill {skill} not usable for {(cooldown + 5000) / 1000} s: moving on");
+return usable;
 }
 }
 private readonly AutoResetEvent _counterAttack = new(false);

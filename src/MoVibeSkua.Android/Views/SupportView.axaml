@@ -4,11 +4,179 @@
              xmlns:v="clr-namespace:MoVibeSkua.Android.Views"
              x:Class="MoVibeSkua.Android.Views.SupportView"
              x:DataType="vm:SupportViewModel">
+    <UserControl.Styles>
+        <Style Selector="Button.support-big">
+            <Setter Property="MinHeight" Value="58" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.support-coffee">
+            <Setter Property="Background" Value="#7A1C14" />
+            <Setter Property="Foreground" Value="#FFE9A8" />
+            <Setter Property="BorderBrush" Value="#C9A447" />
+        </Style>
+        <Style Selector="Button.support-coffee:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#8A2218" />
+            <Setter Property="Foreground" Value="#FFE9A8" />
+            <Setter Property="BorderBrush" Value="#C9A447" />
+        </Style>
+        <Style Selector="Button.support-coffee:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#5E140E" />
+            <Setter Property="Foreground" Value="#FFE9A8" />
+            <Setter Property="BorderBrush" Value="#FFF4C0" />
+        </Style>
+        <Style Selector="Button.support-qr">
+            <Setter Property="Background" Value="#2A1D10" />
+            <Setter Property="Foreground" Value="#F0D48A" />
+            <Setter Property="BorderBrush" Value="#C9A447" />
+        </Style>
+        <Style Selector="Button.support-qr:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#33240F" />
+            <Setter Property="Foreground" Value="#F0D48A" />
+            <Setter Property="BorderBrush" Value="#C9A447" />
+        </Style>
+        <Style Selector="Button.support-qr:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#1D140A" />
+            <Setter Property="Foreground" Value="#F0D48A" />
+            <Setter Property="BorderBrush" Value="#FFF4C0" />
+        </Style>
+        <Style Selector="Button.claim-send">
+            <Setter Property="Background" Value="#2E8B3E" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#7FD08C" />
+        </Style>
+        <Style Selector="Button.claim-send:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#2E8B3E" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#7FD08C" />
+        </Style>
+        <Style Selector="Button.claim-send:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#236B30" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+        </Style>
+        <Style Selector="Button.claim-send:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#3A3228" />
+            <Setter Property="Foreground" Value="#9A8F7A" />
+            <Setter Property="BorderBrush" Value="#5A4A30" />
+        </Style>
+        <Style Selector="TextBlock.claim-label">
+            <Setter Property="Foreground" Value="#F7C948" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,8,0,3" />
+        </Style>
+        <Style Selector="TextBox.claim-field">
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="ComboBox.claim-field">
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
     <ThemeVariantScope RequestedThemeVariant="Dark">
         <Border Classes="aqw-page">
             <v:InfoHost>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="10,8,10,12">
+                        <Border Classes="page-band" Margin="0,4,0,8"><TextBlock Text="MVS LOOK" /></Border>
+                        <Button Classes="guide-action" HorizontalAlignment="Stretch" Command="{Binding UseRecommendedLookCommand}">
+                            <TextBlock Text="Use Arglax's settings" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" />
+                        </Button>
+                        <TextBlock Classes="page-sub" Margin="0,2,0,6" TextWrapping="Wrap" Text="Turns on the recommended MVS look and features" />
+                        <Button Classes="guide-jump" HorizontalAlignment="Stretch" Command="{Binding UseStockLookCommand}">
+                            <TextBlock Text="Back to stock game UI" TextWrapping="Wrap" TextAlignment="Center" />
+                        </Button>
+                        <TextBlock Classes="page-sub" Margin="0,2,0,6" TextWrapping="Wrap" Text="Turns the MVS look off" />
+                        <Border Classes="page-band" Margin="0,4,0,8"><TextBlock Text="SUPPORT THE DEVELOPER" /></Border>
+                        <TextBlock Classes="page-text" Margin="0,0,0,8" TextWrapping="Wrap"
+                                   Text="Like MVS? Buy Arglax a coffee, or send any amount by InstaPay. Then claim your supporter goodies below." />
+                        <Button Classes="support-big support-coffee" Margin="0,0,0,8"
+                                Command="{Binding OpenBuyMeACoffeeCommand}">
+                            <TextBlock Text="&#x2615;  Buy me a coffee" FontSize="17" FontWeight="Bold" />
+                        </Button>
+                        <Button Classes="support-big support-qr" Margin="0,0,0,4"
+                                Command="{Binding ShowInstaPayQrCommand}">
+                            <TextBlock Text="InstaPay / MariBank QR" FontSize="17" FontWeight="Bold" />
+                        </Button>
+                        <TextBlock Classes="page-sub" Margin="0,0,0,4" TextWrapping="Wrap"
+                                   Text="Shows the QR big. Scan it with GCash, Maya, MariBank or any bank app with InstaPay." />
+                        <Border Classes="page-band"><TextBlock Text="CLAIM YOUR SUPPORTER GOODIES" /></Border>
+                        <Border Classes="page-card" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Classes="page-text" TextWrapping="Wrap"
+                                           Text="Already supported? Fill this in so Arglax can send your goodies. You only need your Discord name, how you paid, and the reference number or a screenshot." />
+                                <TextBlock Classes="claim-label" Text="Your Discord name (required)" />
+                                <TextBox Classes="claim-field" MaxLength="64" Watermark="e.g. arglax"
+                                         Text="{Binding ClaimDiscord}" IsEnabled="{Binding !ClaimBusy}" />
+                                <TextBlock Classes="claim-label" Text="Paid through (required)" />
+                                <ComboBox Classes="claim-field" PlaceholderText="Choose one"
+                                          ItemsSource="{Binding PaidThroughOptions}"
+                                          SelectedIndex="{Binding PaidThroughIndex}" IsEnabled="{Binding !ClaimBusy}" />
+                                <TextBlock Classes="claim-label" Text="Amount" />
+                                <TextBox Classes="claim-field" MaxLength="12" Watermark="e.g. 150"
+                                         Text="{Binding ClaimAmount}" IsEnabled="{Binding !ClaimBusy}" />
+                                <TextBlock Classes="page-sub" Foreground="#FF8A7A" TextWrapping="Wrap"
+                                           Text="{Binding AmountProblem}" IsVisible="{Binding HasAmountProblem}" />
+                                <TextBlock Classes="claim-label" Text="Reference number" />
+                                <TextBox Classes="claim-field" MaxLength="60" Watermark="From your receipt, e.g. 1234 567 890123"
+                                         Text="{Binding ClaimReference}" IsEnabled="{Binding !ClaimBusy}" />
+                                <TextBlock Classes="claim-label" Text="Payment screenshot (optional)" />
+                                <Button x:Name="AttachButton" Classes="guide-jump" HorizontalAlignment="Stretch" MinHeight="44"
+                                        Command="{Binding AttachScreenshotCommand}">
+                                    <TextBlock Text="Attach payment screenshot" TextWrapping="Wrap" TextAlignment="Center" />
+                                </Button>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,6,0,0" IsVisible="{Binding HasAttachment}">
+                                    <TextBlock Classes="page-text" Text="{Binding AttachmentText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Classes="guide-jump" Content="Remove" Padding="12,6"
+                                            Command="{Binding RemoveAttachmentCommand}" IsEnabled="{Binding !ClaimBusy}" />
+                                </Grid>
+                                <TextBlock Classes="page-sub" Margin="0,4,0,0" TextWrapping="Wrap"
+                                           Text="{Binding AttachmentStatus}" IsVisible="{Binding HasAttachmentStatus}" />
+                                <TextBlock Classes="page-sub" Margin="0,4,0,0" TextWrapping="Wrap"
+                                           Text="A picture or a PDF. MVS reads the reference number off a picture for you, right on your phone. PDFs are not uploaded, only their name." />
+                                <TextBlock Classes="claim-label" Text="Anything else? (optional)" />
+                                <TextBox Classes="claim-field" MaxLength="300" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60"
+                                         Watermark="e.g. which goodies you want"
+                                         Text="{Binding ClaimNote}" IsEnabled="{Binding !ClaimBusy}" />
+                                <Button Classes="support-big claim-send" Margin="0,12,0,0"
+                                        Command="{Binding SendClaimCommand}">
+                                    <TextBlock Text="{Binding SendClaimText}" FontSize="17" FontWeight="Bold" />
+                                </Button>
+                                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold"
+                                           Foreground="#7FD08C" Text="{Binding ClaimStatus}"
+                                           IsVisible="{Binding ClaimSucceeded}" />
+                                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" FontSize="14"
+                                           Foreground="#FF8A7A" Text="{Binding ClaimStatus}"
+                                           IsVisible="{Binding ClaimFailed}" />
+                                <TextBlock Classes="page-text" Margin="0,6,0,0" TextWrapping="Wrap"
+                                           Text="{Binding ClaimStatus}" IsVisible="{Binding ClaimStatusNeutral}" />
+                                <TextBlock Classes="page-sub" Margin="0,6,0,0" TextWrapping="Wrap"
+                                           Text="Sent to Arglax only: what you typed here and the screenshot. Never your game login or anything from the game." />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="page-band"><TextBlock Text="THANK YOU" /></Border>
+                        <ItemsControl ItemsSource="{x:Static v:Supporters.All}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="v:Supporter">
+                                    <Border Classes="page-card" Margin="0,0,0,4">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <TextBlock Text="{Binding Mark}" Foreground="#C9A042" FontSize="16" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Classes="page-name" Text="{Binding Name}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Classes="page-sub" Text="{Binding Tier}" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Classes="page-text" Margin="0,2,0,6" Text="MVS keeps going because of their support." />
                         <Border Classes="page-band" Margin="0,2,0,8"><TextBlock Text="FROM THE DEV" /></Border>
                         <TextBlock Classes="page-text" Margin="0,0,0,6"
                                    Text="I wanna make a more mobile-friendly experience for AE games so here we go. Also couldn't find a bot for mobile so I made one. Appreciate my work? Support me through BuyMeACoffee." />
@@ -22,12 +190,14 @@
                             <Button Classes="guide-jump" Margin="3,0" HorizontalAlignment="Stretch" Content="Graphics"
                                     Command="{Binding OpenGraphicsCommand}" />
                         </UniformGrid>
-                        <UniformGrid Rows="1" Margin="-3,0">
+                        <UniformGrid Rows="1" Margin="-3,0,-3,6">
+                            <Button Classes="guide-jump" Margin="3,0" HorizontalAlignment="Stretch" Content="Controller / Gamepad"
+                                    Command="{Binding OpenGamepadCommand}" />
                             <Button Classes="guide-jump" Margin="3,0" HorizontalAlignment="Stretch" Content="Scheduled Login"
                                     Command="{Binding OpenScheduledLoginCommand}" />
-                            <Button Classes="guide-action" Margin="3,0" HorizontalAlignment="Stretch" Content="Exit MVS"
-                                    Command="{Binding ExitAppCommand}" />
                         </UniformGrid>
+                        <Button Classes="guide-action" HorizontalAlignment="Stretch" Content="Exit MVS"
+                                Command="{Binding ExitAppCommand}" />
                         <Border Classes="page-band"><TextBlock Text="WILL IT RUN WELL?" /></Border>
                         <Button Classes="guide-action" HorizontalAlignment="Stretch" Content="Check my phone"
                                 Command="{Binding OpenCheckCommand}" />

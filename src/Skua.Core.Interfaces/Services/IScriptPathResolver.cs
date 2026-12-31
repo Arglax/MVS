@@ -3,4 +3,5 @@ namespace Skua.Core.Interfaces.Services;
 public interface IScriptPathResolver
 {
 ScriptPathResolution Resolve(string? ownerFile, string specifier);
+void ClearCache();
 }

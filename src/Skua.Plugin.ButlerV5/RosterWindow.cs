@@ -25,6 +25,9 @@ private readonly Flyout? _targetFlyout;
 private readonly Border? _inlineTargetBar;
 private readonly Button _sendToPlayerButton;
 private string _lastSnapshot = "";
+private int _refreshing;
+private long _lastSyncRefreshTick;
+private bool _closed;
 public RosterWindow(ButlerV5Plugin plugin)
 {
 _plugin = plugin;
@@ -57,14 +60,12 @@ Margin = new Thickness(8, 0, 0, 0),
 };
 _stopButton = AvaloniaUi.Button("Stop following", () =>
 {
-_plugin.StopFollow();
-Refresh(force: true);
+RunPluginAction(() => _plugin.StopFollow());
 }, AvaloniaUi.Red);
 headerButtons.Children.Add(_stopButton);
 _releaseAllButton = AvaloniaUi.Button("Release all", () =>
 {
-_plugin.ReleaseFollowers();
-Refresh(force: true);
+RunPluginAction(() => _plugin.ReleaseFollowers());
 }, AvaloniaUi.OrangeButton);
 AvaloniaUi.SetToolTip(_releaseAllButton, "Clear this account's followers list; released butlers park at their configured location.");
 headerButtons.Children.Add(_releaseAllButton);
@@ -86,6 +87,11 @@ Watermark = "Player name (not one of your butlers)",
 VerticalContentAlignment = VerticalAlignment.Center,
 MinHeight = 32,
 Margin = new Thickness(0, 0, 6, 0),
+};
+_targetPlayerText.TextChanged += (_, _) =>
+{
+if (!_settingTargetChip)
+_selectedRawTarget = null;
 };
 _targetPlayerText.KeyDown += (_, e) =>
 {
@@ -176,8 +182,7 @@ _sendToPlayerButton.Flyout = _targetFlyout;
 footerActions.Children.Add(_sendToPlayerButton);
 _summonAllButton = AvaloniaUi.Button("Summon all", () =>
 {
-_plugin.SummonAll();
-Refresh(force: true);
+RunPluginAction(() => _plugin.SummonAll());
 });
 footerActions.Children.Add(_summonAllButton);
 Button settings = AvaloniaUi.Button("Settings", _plugin.OpenSettings);
@@ -190,30 +195,44 @@ root.Children.Add(footer);
 Content = root;
 _plugin.SyncFilesChanged += OnSyncFilesChanged;
 _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-_timer.Tick += (_, _) => Refresh();
+_timer.Tick += (_, _) => { if (IsVisible) Refresh(); };
+AttachedToVisualTree += (_, _) => { if (!_closed) { _timer.Start(); Refresh(force: true); } };
+DetachedFromVisualTree += (_, _) => _timer.Stop();
 _timer.Start();
 Refresh(force: true);
 }
+private string? _selectedRawTarget;
+private bool _settingTargetChip;
+private int _pendingForceRefresh;
+private void RunPluginAction(Action action)
+{
+_ = System.Threading.Tasks.Task.Run(() =>
+{
+try { action(); } catch { }
+try { Dispatcher.UIThread.Post(() => { if (!_closed) Refresh(force: true); }); } catch { }
+});
+}
 private void SendAllToPlayer()
 {
-string target = _targetPlayerText.Text?.Trim() ?? "";
-_plugin.SendAllToPlayer(target);
+string target = (_selectedRawTarget ?? Skua.Core.Scripts.ScriptOption.Unmask(_targetPlayerText.Text))?.Trim() ?? "";
+_selectedRawTarget = null;
 if (target.Length > 0)
 {
 _targetFlyout?.Hide();
 if (_inlineTargetBar != null)
 _inlineTargetBar.IsVisible = false;
 }
-Refresh(force: true);
+RunPluginAction(() => _plugin.SendAllToPlayer(target));
 }
 private void UpdateTargetHistory()
 {
 _targetHistory.Children.Clear();
 foreach (string name in _plugin.RecentPlayerTargets.Take(8))
 {
+string masked = Skua.Core.Scripts.ScriptOption.Mask(name);
 Button chip = new()
 {
-Content = Skua.Core.Scripts.ScriptOption.Mask(name),
+Content = masked,
 FontSize = 11,
 Padding = new Thickness(8, 2),
 MinHeight = 24,
@@ -222,8 +241,17 @@ chip.Classes.Add("skua-button");
 AvaloniaUi.SetToolTip(chip, $"Use {name}.");
 chip.Click += (_, _) =>
 {
-_targetPlayerText.Text = name;
-_targetPlayerText.CaretIndex = name.Length;
+_selectedRawTarget = name;
+_settingTargetChip = true;
+try
+{
+_targetPlayerText.Text = masked;
+_targetPlayerText.CaretIndex = masked.Length;
+}
+finally
+{
+_settingTargetChip = false;
+}
 _targetPlayerText.Focus();
 };
 _targetHistory.Children.Add(chip);
@@ -232,22 +260,77 @@ _targetHistoryLabel.IsVisible = _targetHistory.Children.Count > 0;
 }
 public void OnClosed()
 {
+_closed = true;
 _timer.Stop();
 _plugin.SyncFilesChanged -= OnSyncFilesChanged;
 }
 private void OnSyncFilesChanged()
 {
-try { Dispatcher.UIThread.Post(() => Refresh()); }
+long now = Environment.TickCount64;
+if (now - Interlocked.Read(ref _lastSyncRefreshTick) < 500)
+return;
+Interlocked.Exchange(ref _lastSyncRefreshTick, now);
+try { Dispatcher.UIThread.Post(() => { if (!_closed && IsVisible) Refresh(); }); }
 catch { }
 }
 public void RefreshRoster() => Refresh(force: true);
 private void Refresh(bool force = false)
 {
-List<SyncData> online = Roster.GetOnline(_plugin.OwnUsername);
-HashSet<string> myFollowers = new(_plugin.CurrentFollowers, StringComparer.OrdinalIgnoreCase);
+if (_closed)
+return;
+if (Interlocked.CompareExchange(ref _refreshing, 1, 0) != 0)
+{
+if (force)
+Interlocked.Exchange(ref _pendingForceRefresh, 1);
+return;
+}
+_ = System.Threading.Tasks.Task.Run(() =>
+{
+string? me;
+IReadOnlyList<string> followers;
+List<SyncData> online;
+try
+{
+me = _plugin.OwnUsername;
+followers = _plugin.CurrentFollowers;
+online = Roster.GetOnline(me);
+}
+catch
+{
+Interlocked.Exchange(ref _refreshing, 0);
+if (Interlocked.Exchange(ref _pendingForceRefresh, 0) == 1 && !_closed)
+try { Dispatcher.UIThread.Post(() => Refresh(force: true)); } catch { }
+return;
+}
+try
+{
+Dispatcher.UIThread.Post(() =>
+{
+try
+{
+if (!_closed)
+ApplyRoster(me, followers, online, force);
+}
+finally
+{
+Interlocked.Exchange(ref _refreshing, 0);
+if (Interlocked.Exchange(ref _pendingForceRefresh, 0) == 1 && !_closed)
+Refresh(force: true);
+}
+});
+}
+catch
+{
+Interlocked.Exchange(ref _refreshing, 0);
+}
+});
+}
+private void ApplyRoster(string? ownUsername, IReadOnlyList<string> currentFollowers, List<SyncData> online, bool force = false)
+{
+HashSet<string> myFollowers = new(currentFollowers, StringComparer.OrdinalIgnoreCase);
 string? followingWho = _plugin.FollowingWho;
 bool pluginOff = !_plugin.PluginEnabled;
-_meText.Text = Skua.Core.Scripts.ScriptOption.Mask(_plugin.OwnUsername ?? "(not logged in)");
+_meText.Text = Skua.Core.Scripts.ScriptOption.Mask(ownUsername ?? "(not logged in)");
 _stateText.Text = Skua.Core.Scripts.ScriptOption.Mask(followingWho != null
 ? $"Following {followingWho} ({(_plugin.FollowingHow == FollowSource.Ordered ? "summoned" : "manual")})"
 : "Not following anyone");
@@ -280,7 +363,7 @@ string myServer = _plugin.MyServerName;
 string snapshot = string.Join(";", online.Select(d =>
 $"{d.Username}|{d.MapWithRoom}|{(d.Attacking ? 1 : 0)}|{(myFollowers.Contains(d.Username) ? 1 : 0)}" +
 $"|{d.Following}|{(d.ScriptOn ? 1 : 0)}|{d.ScriptName}|{(d.Parking ? 1 : 0)}|{d.Followers.Count}|{d.Server}|{d.ClassName}")) +
-$"@{followingWho}@{myServer}@{pluginOff}";
+$"@{ownUsername}@{followingWho}@{myServer}@{pluginOff}";
 if (!force && snapshot == _lastSnapshot)
 return;
 _lastSnapshot = snapshot;
@@ -351,7 +434,7 @@ location.Margin = new Thickness(0, 2, 0, 0);
 info.Children.Add(location);
 grid.Children.Add(info);
 Button follow = amFollowing
-? AvaloniaUi.Button("Stop", () => { _plugin.StopFollow(); Refresh(force: true); }, AvaloniaUi.Red)
+? AvaloniaUi.Button("Stop", () => RunPluginAction(() => _plugin.StopFollow()), AvaloniaUi.Red)
 : AvaloniaUi.Button("Follow", () =>
 {
 if (_plugin.IsScriptRunning)
@@ -359,8 +442,7 @@ if (_plugin.IsScriptRunning)
 _plugin.ShowMessage($"A script is running on this account ({_plugin.RunningScriptName}).\nStop it before following someone.");
 return;
 }
-_plugin.StartFollow(account.Username, FollowSource.Manual);
-Refresh(force: true);
+RunPluginAction(() => _plugin.StartFollow(account.Username, FollowSource.Manual));
 });
 follow.Margin = new Thickness(8, 0, 0, 0);
 follow.VerticalAlignment = VerticalAlignment.Center;
@@ -386,8 +468,8 @@ AvaloniaUi.SetToolTip(follow, amFollowing ? "Stop following this account." : $"F
 Grid.SetColumn(follow, 1);
 grid.Children.Add(follow);
 Button summon = summonedByMe
-? AvaloniaUi.Button("Release", () => { _plugin.ToggleFollower(account.Username); Refresh(force: true); }, AvaloniaUi.OrangeButton)
-: AvaloniaUi.Button("Summon", () => { _plugin.ToggleFollower(account.Username); Refresh(force: true); }, AvaloniaUi.Green);
+? AvaloniaUi.Button("Release", () => RunPluginAction(() => _plugin.ToggleFollower(account.Username)), AvaloniaUi.OrangeButton)
+: AvaloniaUi.Button("Summon", () => RunPluginAction(() => _plugin.ToggleFollower(account.Username)), AvaloniaUi.Green);
 summon.Margin = new Thickness(6, 0, 0, 0);
 summon.VerticalAlignment = VerticalAlignment.Center;
 string? summonBlock = null;

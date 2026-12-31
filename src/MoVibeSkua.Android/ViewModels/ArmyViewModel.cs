@@ -26,6 +26,8 @@ private readonly Func<bool> _isStreamerMode;
 private readonly IDialogService _dialogs;
 private readonly DispatcherTimer _timer;
 private (int Slot, bool Running)? _awaiting;
+private DateTimeOffset _awaitingSince;
+private static readonly TimeSpan AwaitTimeout = TimeSpan.FromSeconds(20);
 private bool _lowMemory;
 private readonly Action<Action<string>> _pickScript;
 public ArmyViewModel(Func<bool> isStreamerMode, IDialogService dialogs, Action<Action<string>> pickScript)
@@ -35,7 +37,38 @@ _isStreamerMode = isStreamerMode;
 _dialogs = dialogs;
 _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
 _timer.Tick += (_, _) => Refresh();
+ArmyBatchLogin.StateChanged += () => Dispatcher.UIThread.Post(OnBatchLoginChanged);
 }
+private void OnBatchLoginChanged()
+{
+OnPropertyChanged(nameof(IsBatchLoginRunning));
+OnPropertyChanged(nameof(BatchLoginStatus));
+OnPropertyChanged(nameof(HasBatchLoginStatus));
+}
+public bool IsBatchLoginRunning => ArmyBatchLogin.IsRunning;
+public string BatchLoginStatus => ArmyBatchLogin.StatusText;
+public bool HasBatchLoginStatus => !string.IsNullOrEmpty(ArmyBatchLogin.StatusText);
+[RelayCommand]
+private async Task LoginAllAccounts()
+{
+if (IsBatchLoginRunning)
+return;
+if (IsRunning)
+{
+Status = "Wait for Run on all clients to finish first.";
+return;
+}
+List<SavedAccount> saved = SavedAccounts.Load();
+if (saved.Count == 0)
+{
+Status = "No saved accounts on this phone. Add them on the Accounts page first.";
+return;
+}
+IScriptInterface bot = Ioc.Default.GetRequiredService<IScriptInterface>();
+await ArmyBatchLogin.StartAsync(saved, bot, _dialogs);
+}
+[RelayCommand]
+private void CancelBatchLogin() => ArmyBatchLogin.Cancel();
 private static Context Context => global::Android.App.Application.Context;
 public ObservableCollection<ArmyClientItem> Clients { get; } = new();
 public string ThisClient => $"You are on {Army.Label(Army.Slot)}.";
@@ -52,6 +85,14 @@ private bool _syncing;
 private bool _animationsOff = ArmyGlobal.AnimationsOff == true;
 [ObservableProperty]
 private bool _sameGraphics = ArmyGlobal.IsOn;
+[ObservableProperty]
+private bool _freeHiddenGraphics = ArmyGlobal.FreeHiddenGraphics;
+partial void OnFreeHiddenGraphicsChanged(bool value)
+{
+if (_syncing) return;
+UsageTracker.Toggle("armyFreeHiddenGraphics", value);
+ArmyGlobal.SetFreeHiddenGraphics(value);
+}
 partial void OnAnimationsOffChanged(bool value)
 {
 if (_syncing) return;
@@ -94,7 +135,19 @@ openWindow?.Invoke(container.Plugin, null);
 [RelayCommand]
 private void Add()
 {
-int? slot = Army.NextFreeSlot(Context);
+if (_awaiting is not null)
+return;
+int? slot;
+try
+{
+slot = Army.NextFreeSlot(Context);
+}
+catch (Exception ex)
+{
+Status = $"Could not check available clients: {ex.GetType().Name}: {ex.Message}";
+System.Diagnostics.Trace.WriteLine($"[Army] checking next free client failed: {ex}");
+return;
+}
 if (slot is null)
 {
 UsageTracker.Track(Signal.ARMY_FULL);
@@ -103,8 +156,19 @@ return;
 }
 Status = $"Starting {Army.Label(slot.Value)}... log in to its account there.";
 _awaiting = (slot.Value, true);
+_awaitingSince = DateTimeOffset.UtcNow;
 UsageTracker.Track(Signal.ARMY_ADD);
+Army.ClearStatus(slot.Value);
+try
+{
 Army.Open(Context, slot.Value);
+}
+catch (Exception ex)
+{
+_awaiting = null;
+Status = $"Android could not start {Army.Label(slot.Value)}: {ex.GetType().Name}: {ex.Message}";
+System.Diagnostics.Trace.WriteLine($"[Army] Add Client failed slot={slot.Value}: {ex}");
+}
 }
 [RelayCommand]
 private void SwitchTo(ArmyClientItem? client)
@@ -112,7 +176,15 @@ private void SwitchTo(ArmyClientItem? client)
 if (client is null || client.IsThis)
 return;
 UsageTracker.Track(Signal.ARMY_SWITCH);
+try
+{
 Army.Open(Context, client.Slot);
+}
+catch (Exception ex)
+{
+Status = $"Could not switch to {client.Title}: {ex.GetType().Name}: {ex.Message}";
+System.Diagnostics.Trace.WriteLine($"[Army] switch client {client.Slot} failed: {ex}");
+}
 }
 [RelayCommand]
 private void Close(ArmyClientItem? client)
@@ -123,6 +195,7 @@ if (_dialogs.ShowMessageBox($"Close {client.Title}? It logs out of the game and 
 return;
 Status = $"Closing {client.Title}...";
 _awaiting = (client.Slot, false);
+_awaitingSince = DateTimeOffset.UtcNow;
 UsageTracker.Track(Signal.ARMY_CLOSE);
 Army.Close(Context, client.Slot);
 }
@@ -137,6 +210,8 @@ public ObservableCollection<RunAllTeamItem> Team { get; } = new();
 private bool _isPickerOpen;
 [ObservableProperty]
 private bool _isRunning;
+public static bool RunAllActive { get; private set; }
+partial void OnIsRunningChanged(bool value) => RunAllActive = value;
 [ObservableProperty]
 private string _runScript = string.Empty;
 [ObservableProperty]
@@ -316,6 +391,11 @@ private async Task StartRunAll()
 {
 if (IsRunning)
 return;
+if (ArmyBatchLogin.IsRunning)
+{
+_dialogs.ShowMessageBox("Wait for the background login to finish first.", "Run on all clients");
+return;
+}
 if (string.IsNullOrWhiteSpace(RunScript) || !File.Exists(RunScript))
 {
 _dialogs.ShowMessageBox("Choose a script first.", "Run on all clients");
@@ -370,7 +450,7 @@ await RunTeam(toOpen, picked.Where(t => t.Slot is not null).Select(t => t.Slot!.
 [RelayCommand]
 private async Task RetryFailed()
 {
-if (IsRunning || string.IsNullOrEmpty(RunScript))
+if (IsRunning || string.IsNullOrEmpty(RunScript) || ArmyBatchLogin.IsRunning)
 return;
 List<RunAllTeamItem> members = _failedMembers.Select(f => f.Member).ToList();
 List<int> slots = Clients.Where(c => c.IsRunAllFailed && Army.ReadStatus(c.Slot)?.LoggedIn == true).Select(c => c.Slot).ToList();
@@ -630,6 +710,7 @@ private void Refresh()
 _syncing = true;
 AnimationsOff = ArmyGlobal.AnimationsOff == true;
 SameGraphics = ArmyGlobal.IsOn;
+FreeHiddenGraphics = ArmyGlobal.FreeHiddenGraphics;
 _syncing = false;
 Dictionary<int, int> running = Army.RunningClients(Context);
 running[Army.Slot] = global::Android.OS.Process.MyPid();
@@ -637,6 +718,14 @@ bool masked = _isStreamerMode();
 if (_awaiting is { } awaiting && running.ContainsKey(awaiting.Slot) == awaiting.Running)
 {
 Status = string.Empty;
+_awaiting = null;
+}
+else if (_awaiting is { } stuck && DateTimeOffset.UtcNow - _awaitingSince > AwaitTimeout)
+{
+Status = stuck.Running
+? $"{Army.Label(stuck.Slot)} did not appear after 20 seconds. Android may have blocked the launch."
+: $"{Army.Label(stuck.Slot)} is still running; the close request was not confirmed.";
+System.Diagnostics.Trace.WriteLine($"[Army] operation timed out slot={stuck.Slot} running={stuck.Running}");
 _awaiting = null;
 }
 List<int> slots = running.Keys.OrderBy(s => s).ToList();
@@ -650,8 +739,8 @@ foreach (ArmyClientItem client in Clients)
 client.Update(Army.ReadStatus(client.Slot), masked, _runIds, _localFailures.GetValueOrDefault(client.Slot));
 RefreshRunAllSummary();
 CanAdd = slots.Count < Army.MaxClients;
-Warning = slots.Count >= Army.ComfortableClients
-? $"{slots.Count} clients is a lot for one phone. Beyond {Army.ComfortableClients} it may get hot or close some clients."
+Warning = slots.Count > Army.ComfortableClients
+? $"{slots.Count} clients is more than the {Army.ComfortableClients} recommended for this phone's memory. It may get hot or close some clients."
 : string.Empty;
 if (Context.GetSystemService(Context.ActivityService) is ActivityManager am)
 {

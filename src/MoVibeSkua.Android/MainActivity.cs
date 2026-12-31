@@ -22,7 +22,7 @@ MainLauncher = true,
 LaunchMode = LaunchMode.SingleTask,
 ScreenOrientation = ScreenOrientation.SensorLandscape,
 WindowSoftInputMode = SoftInput.AdjustResize,
-ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Density)]
+ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation | ConfigChanges.Density)]
 public class MainActivity : AvaloniaMainActivity
 {
 public static MainActivity? Current { get; private set; }
@@ -40,11 +40,14 @@ catch (Exception ex)
 global::Android.Util.Log.Error("MoVibeSkua", "OnCreate setup failed: " + ex);
 }
 base.OnCreate(savedInstanceState);
+if (!Platform.Army.IsFirst && Intent?.GetBooleanExtra(Platform.Army.ExtraStartInBackground, false) == true)
+SuppressTransition();
 ApplyOrientation();
 HideFromScreenReaders();
 Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
 Services.PerformanceMode.Apply(this);
 Services.PerformanceGuard.Instance.Initialize(this);
+Input.GamepadService.Instance.Initialize(this);
 }
 public static bool IsPortraitAllowed()
 {
@@ -76,7 +79,9 @@ public void ApplyOrientation()
 {
 try
 {
-RequestedOrientation = IsPortraitAllowed() ? ScreenOrientation.FullUser : ScreenOrientation.SensorLandscape;
+ScreenOrientation target = IsPortraitAllowed() ? ScreenOrientation.FullUser : ScreenOrientation.SensorLandscape;
+if (RequestedOrientation != target)
+RequestedOrientation = target;
 }
 catch { }
 }
@@ -281,9 +286,18 @@ return true;
 }
 public override bool DispatchKeyEvent(KeyEvent? e)
 {
-if (e is { IsSystem: false } && Controls.GameView.WebView is { HasFocus: true } game && game.DispatchKeyEvent(e))
+if (Input.GamepadService.Instance.HandleKeyEvent(e))
+return true;
+if (e is { IsSystem: false } && !Input.GamepadService.IsGamepadSourceEvent(e)
+&& Controls.GameView.WebView is { HasFocus: true } game && game.DispatchKeyEvent(e))
 return true;
 return base.DispatchKeyEvent(e);
+}
+public override bool DispatchGenericMotionEvent(MotionEvent? ev)
+{
+if (Input.GamepadService.Instance.HandleGenericMotionEvent(ev))
+return true;
+return base.DispatchGenericMotionEvent(ev);
 }
 protected override void OnNewIntent(Intent? intent)
 {
@@ -291,21 +305,93 @@ base.OnNewIntent(intent);
 Intent = intent;
 if (Platform.Army.IsFirst)
 Platform.ScheduledLoginRunner.HandleIntent(intent, fromColdStart: false);
+else
+HandleBackgroundStartIntent(intent);
+}
+private void SuppressTransition()
+{
+try
+{
+#pragma warning disable CA1422
+OverridePendingTransition(0, 0);
+#pragma warning restore CA1422
+}
+catch { }
+}
+private void HandleBackgroundStartIntent(Intent? intent)
+{
+if (Platform.Army.IsFirst || intent?.GetBooleanExtra(Platform.Army.ExtraStartInBackground, false) != true)
+return;
+bool fresh = Platform.Army.IsFreshBackgroundStart(intent);
+intent.RemoveExtra(Platform.Army.ExtraStartInBackground);
+if (!fresh)
+{
+System.Diagnostics.Trace.WriteLine($"[Army] client {Platform.Army.Slot} old background start ignored");
+return;
+}
+int returnToSlot = intent.GetIntExtra(Platform.Army.ExtraReturnToSlot, 1);
+SuppressTransition();
+Platform.ArmyRunAll.MarkStartingInBackground();
+const long MaxWaitMs = 3000;
+long startedAt = SystemClock.ElapsedRealtime();
+Handler handler = _handler ??= new Handler(Looper.MainLooper!);
+void ReturnWhenReady()
+{
+try
+{
+if (IsDestroyed || IsFinishing)
+return;
+bool ready = Controls.GameView.WebView is { IsAttachedToWindow: true };
+long waited = SystemClock.ElapsedRealtime() - startedAt;
+if (!ready && waited < MaxWaitMs)
+{
+handler.PostDelayed(ReturnWhenReady, 150);
+return;
+}
+if (!ready)
+System.Diagnostics.Trace.WriteLine($"[Army] client {Platform.Army.Slot} game view not attached after {waited} ms; returning to client {returnToSlot} anyway");
+Platform.Army.OpenNoAnim(this, returnToSlot);
+SuppressTransition();
+}
+catch (Exception ex)
+{
+System.Diagnostics.Trace.WriteLine($"[Army] return to client {returnToSlot} failed: {ex.Message}");
+}
+}
+handler.PostDelayed(ReturnWhenReady, 400);
 }
 protected override void OnResume()
 {
 base.OnResume();
 ApplyOrientation();
 Controls.GameView.Resume();
+Input.GamepadService.Instance.SetForeground(true);
 Services.AudioFocusWatcher.OnForegroundChanged(true);
 Usage.UsageTracker.OnForeground();
 Diagnostics.RunNotifier.OnScreen();
 Platform.HibernationGuard.Refresh();
+try
+{
 if (Platform.Army.IsFirst)
+{
 Platform.ScheduledLoginScheduler.EnsureArmed(this);
+if (Platform.KeepAliveService.StartupDone && !Platform.KeepAliveService.IsRunning)
+Platform.KeepAliveService.Start(this);
+}
+else
+{
+Platform.KeepAliveService.Hold(this, Platform.Army.Slot);
+HandleBackgroundStartIntent(Intent);
+}
+}
+catch (Exception ex)
+{
+System.Diagnostics.Trace.WriteLine($"[KeepAlive] OnResume re-arm failed: {ex.Message}");
+}
 }
 protected override void OnStop()
 {
+Services.FramePacingController.Instance.Stop();
 Platform.BotControl.SetInBackground(true);
 Platform.ArmyMemory.OnBackground();
 base.OnStop();
@@ -313,13 +399,15 @@ base.OnStop();
 protected override void OnStart()
 {
 base.OnStart();
-Platform.ArmyMemory.OnForeground();
 Platform.BotControl.SetInBackground(false);
+Platform.ArmyMemory.OnForeground();
+Services.PerformanceGuard.Instance.ApplyFramePacing();
 Platform.Headless.Reassert();
 Services.RamBoost.AutoBoostOnForeground();
 }
 protected override void OnPause()
 {
+Input.GamepadService.Instance.SetForeground(false);
 Controls.GameView.ReleaseKeys();
 Services.AudioFocusWatcher.OnForegroundChanged(false);
 Usage.UsageTracker.OnBackground();
@@ -328,7 +416,10 @@ base.OnPause();
 protected override void OnDestroy()
 {
 if (Current == this)
+{
+Input.GamepadService.Instance.Shutdown();
 Current = null;
+}
 try
 {
 if (IsFinishing && !Platform.Army.IsFirst)

@@ -34,13 +34,28 @@ new Choice("Vivid", "vivid"),
 new Choice("Cinematic", "cinematic"),
 new Choice("Bright", "bright")
 };
+public static IReadOnlyList<Choice> BuildTargetFpsOptions()
+{
+var list = new List<Choice>
+{
+new Choice("Game decides (AQW's Max FPS option)", "0"),
+new Choice("30 FPS (power saver)", "30"),
+new Choice("45 FPS (balanced)", "45"),
+new Choice("60 FPS (smooth)", "60")
+};
+if (Services.PerformanceMode.GetMaxSupportedRefreshRateHz() >= 89f)
+list.Add(new Choice("90 FPS (high refresh)", "90"));
+return list;
+}
 public static readonly IReadOnlyList<Choice> TargetFpsOptions = new[]
 {
 new Choice("Game decides (AQW's Max FPS option)", "0"),
 new Choice("30 FPS (power saver)", "30"),
-new Choice("48 FPS", "48"),
-new Choice("60 FPS", "60")
+new Choice("45 FPS (balanced)", "45"),
+new Choice("60 FPS (smooth)", "60"),
+new Choice("90 FPS (high refresh)", "90")
 };
+private readonly IReadOnlyList<Choice> _targetFpsChoices;
 private const string PrefsName = "movibeskua.shell";
 private readonly ISharedPreferences _prefs;
 private bool _loading;
@@ -57,23 +72,43 @@ AutoSmooth = _prefs.GetBoolean("gfx.auto", true);
 HeatWarnings = _prefs.GetBoolean("gfx.heat", true);
 SmoothMotion = _prefs.GetBoolean("gfx.smooth", device.DefaultSmoothMotion);
 AllowPortrait = _prefs.GetBoolean("gfx.allowPortrait", false);
+_targetFpsChoices = BuildTargetFpsOptions();
 Services.PerformanceGuard guard = Services.PerformanceGuard.Instance;
 EnablePerformanceGuard = guard.EnablePerformanceGuard;
-TargetFps = Find(TargetFpsOptions, guard.TargetFps.ToString(CultureInfo.InvariantCulture));
+int savedFps = guard.TargetFps == 48 ? 45 : guard.TargetFps;
+if (savedFps >= 90 && Services.PerformanceMode.GetMaxSupportedRefreshRateHz() < 89f)
+savedFps = 60;
+TargetFps = Find(_targetFpsChoices, savedFps.ToString(CultureInfo.InvariantCulture));
 AutoThrottleOnOverheat = guard.AutoThrottleOnOverheat;
 ShowHardwareAlerts = guard.ShowHardwareAlerts;
 AutoRamBoost = Services.RamBoost.AutoBoost;
 _loading = false;
 Platform.HibernationGuard.Changed += () => Dispatcher.UIThread.Post(RefreshHibernationStatus);
 RefreshTelemetry();
+RefreshHibernationStatus();
+if (Ioc.Default.GetService<ShellViewModel>() is { } shell)
+{
+shell.PropertyChanged += (_, e) =>
+{
+if (e.PropertyName == nameof(ShellViewModel.CurrentPage) && shell.CurrentPage?.Key == "Graphics")
+{
+RefreshTelemetry();
+RefreshHibernationStatus();
+}
+};
+}
 _telemetryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-_telemetryTimer.Tick += (_, _) => { if (!Platform.BotControl.InBackground) RefreshTelemetry(); };
+_telemetryTimer.Tick += (_, _) =>
+{
+if (!Platform.BotControl.InBackground && Ioc.Default.GetService<ShellViewModel>()?.CurrentPage?.Key == "Graphics")
+RefreshTelemetry();
+};
 _telemetryTimer.Start();
 }
 public IReadOnlyList<Choice> ResolutionChoices => Resolutions;
 public IReadOnlyList<Choice> AntiAliasChoices => AntiAliasing;
 public IReadOnlyList<Choice> ColourChoices => ColourStyles;
-public IReadOnlyList<Choice> TargetFpsChoices => TargetFpsOptions;
+public IReadOnlyList<Choice> TargetFpsChoices => _targetFpsChoices;
 [ObservableProperty]
 private bool _enablePerformanceGuard;
 [ObservableProperty]
@@ -261,7 +296,6 @@ string rate = kbPerSecond >= 1024
 : kbPerSecond.ToString("0", CultureInfo.InvariantCulture) + " KB/s";
 LiveDataStatus = string.Create(CultureInfo.InvariantCulture,
 $"{rate} now · {Skua.Flash.Ruffle.NetMeter.LastMinuteMb:0.0} MB last minute · {totalMb:0.0} MB since start");
-RefreshHibernationStatus();
 }
 private void RefreshHibernationStatus()
 {
@@ -313,6 +347,19 @@ AntiAlias = Find(AntiAliasing, quality);
 ColourStyle = Find(ColourStyles, filter);
 _loading = false;
 Changed();
+}
+[RelayCommand]
+private void ResetGraphics()
+{
+System.Diagnostics.Trace.WriteLine("[Graphics] reset asked");
+Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleFlashUtil>()?.PostCommand("{\"t\":\"resetGraphics\"}");
+Platform.DeviceProfile device = Platform.DeviceProfile.Current;
+_loading = true;
+Resolution = Find(Resolutions, device.DefaultResolution);
+AntiAlias = Find(AntiAliasing, device.DefaultAntiAlias);
+_loading = false;
+Changed();
+_prefs.Edit()!.Remove("gfx.dpr")!.Remove("gfx.quality")!.Apply();
 }
 private void Changed(string feature, bool? on = null)
 {

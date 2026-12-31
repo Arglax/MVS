@@ -75,7 +75,12 @@ private int _isTrimMemoryRunning;
 private MemoryPressureLevel _memoryPressure = MemoryPressureLevel.Fine;
 private DateTime _memoryHoldUntilUtc = DateTime.MinValue;
 private DateTime _lastGcUtc = DateTime.MinValue;
+private DateTime _lastPurgeUtc = DateTime.MinValue;
+private DateTime _lastPressureCommandUtc = DateTime.MinValue;
 private DateTime _lastMemoryAlertUtc = DateTime.MinValue;
+private DateTime _lastSlowPollUtc = DateTime.MinValue;
+private int _memoryPollRunning;
+private bool _initialized;
 private bool _isPowerSaveMode;
 private bool _isIdleBackground;
 private PowerSaveReceiver? _powerSaveReceiver;
@@ -166,6 +171,12 @@ _prefs = context.GetSharedPreferences(PrefsName, FileCreationMode.Private);
 _powerManager = context.GetSystemService(Context.PowerService) as PowerManager;
 _activityManager = context.GetSystemService(Context.ActivityService) as ActivityManager;
 _mainHandler = new Handler(Looper.MainLooper!);
+if (_initialized)
+{
+ApplyFramePacing();
+return;
+}
+_initialized = true;
 LoadPreferences();
 SyncSettingsService();
 _isPowerSaveMode = _powerManager?.IsPowerSaveMode ?? false;
@@ -192,19 +203,7 @@ _messengerRegistered = true;
 StrongReferenceMessenger.Default.Register<PerformanceGuard, MapChangedMessage, int>(
 this, (int)MessageChannels.GameEvents, (r, _) => r.OnMapChanged());
 }
-if (_powerManager is not null && OperatingSystem.IsAndroidVersionAtLeast(29))
-{
-try
-{
-_powerManager.AddThermalStatusListener(new ThermalStatusListener(this));
-}
-catch (Exception ex)
-{
-Trace.WriteLine($"[PerfGuard] AddThermalStatusListener failed: {ex.Message}");
-}
-}
-_mainHandler.PostDelayed(PeriodicCheck, 1000);
-FramePacingController.Instance.Start();
+_mainHandler.PostDelayed(PeriodicCheck, 5000);
 ApplyFramePacing();
 }
 private void LoadPreferences()
@@ -213,6 +212,10 @@ if (_prefs is null)
 return;
 _enablePerformanceGuard = _prefs.GetBoolean(KeyEnabled, true);
 _targetFps = _prefs.GetInt(KeyTargetFps, 0);
+if (_targetFps == 48)
+_targetFps = 45;
+if (_targetFps >= 90 && PerformanceMode.GetMaxSupportedRefreshRateHz() < 89f)
+_targetFps = 60;
 _autoThrottleOnOverheat = _prefs.GetBoolean(KeyAutoThrottle, true);
 _showHardwareAlerts = _prefs.GetBoolean(KeyHardwareAlerts, true);
 }
@@ -242,12 +245,17 @@ catch (Exception ex)
 Trace.WriteLine($"[PerfGuard] SettingsService sync error: {ex.Message}");
 }
 }
+private const int IdleBackgroundFps = 4;
+private const int ScriptBackgroundFps = 10;
+private volatile bool _isScriptBackground;
 private int ComputeEffectiveTargetFps()
 {
 if (!_enablePerformanceGuard)
 return 0;
 if (_isIdleBackground)
-return 6;
+return IdleBackgroundFps;
+if (_isScriptBackground)
+return ScriptBackgroundFps;
 int fps;
 if (_isThermalThrottled)
 fps = 30;
@@ -262,17 +270,25 @@ return fps;
 public void UpdateIdleBackground()
 {
 bool scriptRunning = false;
-try { scriptRunning = Ioc.Default.GetService<IScriptManager>()?.ScriptRunning == true; } catch { }
-bool next = _enablePerformanceGuard
+try
+{
+scriptRunning = Ioc.Default.GetService<IScriptManager>()?.ScriptRunning == true
+|| Ioc.Default.GetService<IScriptAuto>()?.IsRunning == true
+|| Platform.ArmyRunAll.IsBusy;
+}
+catch { }
+bool bgBase = _enablePerformanceGuard
 && Platform.BotControl.InBackground
 && !Platform.BotControl.BotOnly
 && !Platform.Headless.Active
-&& !Platform.FollowerSaver.Active
-&& !scriptRunning;
-if (next == _isIdleBackground)
+&& !Platform.FollowerSaver.Active;
+bool idleBg = bgBase && !scriptRunning;
+bool scriptBg = bgBase && scriptRunning;
+if (idleBg == _isIdleBackground && scriptBg == _isScriptBackground)
 return;
-_isIdleBackground = next;
-Trace.WriteLine($"[PerfGuard] Idle background FPS mode: {(next ? "ON (6 FPS)" : "OFF")}");
+_isIdleBackground = idleBg;
+_isScriptBackground = scriptBg;
+Trace.WriteLine($"[PerfGuard] Background FPS mode: {(idleBg ? $"IDLE ({IdleBackgroundFps} FPS)" : scriptBg ? $"SCRIPT ({ScriptBackgroundFps} FPS)" : "OFF")}");
 ApplyFramePacing();
 }
 public void SyncPageState()
@@ -284,6 +300,35 @@ util?.PostCommand($"{{\"t\":\"powerSave\",\"on\":{(_isPowerSaveMode ? "true" : "
 util?.PostCommand($"{{\"t\":\"memoryPressure\",\"level\":{(int)_memoryPressure}}}");
 }
 catch { }
+}
+private int _lowMeasuredFpsStreak;
+public void ReportMeasuredGameFps(double fps)
+{
+FramePacingController.Instance.RecordMeasuredFps(fps);
+if (!IsDynamicThrottleEligible || Platform.BotControl.InBackground || _isIdleBackground || _isScriptBackground || Platform.FollowerSaver.Active)
+{
+_lowMeasuredFpsStreak = 0;
+return;
+}
+int effective = ComputeEffectiveTargetFps();
+if (effective <= 30 || fps <= 0)
+{
+_lowMeasuredFpsStreak = 0;
+return;
+}
+if (fps < effective * 0.75)
+{
+RecordFrameStrain();
+if (++_lowMeasuredFpsStreak >= 5)
+{
+_lowMeasuredFpsStreak = 0;
+HandleFrameDropStrain();
+}
+}
+else if (_lowMeasuredFpsStreak > 0)
+{
+_lowMeasuredFpsStreak--;
+}
 }
 public static void NotifyFrameDropStrain() => Instance.HandleFrameDropStrain();
 public static void NotifyFrameStrain() => Instance.RecordFrameStrain();
@@ -298,7 +343,8 @@ return;
 int currentPace = _isDynamicThrottled ? _dynamicPacedFps : _targetFps;
 int nextPace = currentPace switch
 {
-> 48 => 48,
+> 60 => 60,
+> 45 => 45,
 > 30 => 30,
 _ => 30
 };
@@ -328,9 +374,9 @@ private void PeriodicCheck()
 {
 try
 {
+DateTime now = DateTime.UtcNow;
 if (_isDynamicThrottled && !_isThermalThrottled)
 {
-DateTime now = DateTime.UtcNow;
 if ((now - _lastDynamicStrainTime).TotalSeconds >= FramePacingController.RecoveryStabilizationSeconds &&
 (now - _lastDynamicThrottleTime).TotalSeconds >= FramePacingController.RecoveryStabilizationSeconds &&
 FramePacingController.Instance.IsRecoveryStabilized())
@@ -338,8 +384,9 @@ FramePacingController.Instance.IsRecoveryStabilized())
 int currentPace = _dynamicPacedFps;
 int nextPace = currentPace switch
 {
-<= 30 when _targetFps >= 48 => 48,
-<= 48 when _targetFps >= 60 => 60,
+<= 30 when _targetFps >= 45 => 45,
+<= 45 when _targetFps >= 60 => 60,
+<= 60 when _targetFps >= 90 => 90,
 _ => _targetFps
 };
 if (nextPace > currentPace)
@@ -362,16 +409,20 @@ Material.Icons.MaterialIconKind.Speedometer,
 }
 }
 }
-_currentBatteryTemp = ReadBatteryCelsius();
-EvaluateThermalThrottle();
+int slowPollSec = Platform.BotControl.InBackground ? 30 : 10;
+if ((now - _lastSlowPollUtc).TotalSeconds >= slowPollSec)
+{
+_lastSlowPollUtc = now;
 UpdateIdleBackground();
 PollPowerSaveAndMemory();
+}
 }
 catch (Exception ex)
 {
 Trace.WriteLine($"[PerfGuard] PeriodicCheck error: {ex.Message}");
 }
-_mainHandler?.PostDelayed(PeriodicCheck, 1000);
+int nextDelayMs = Platform.BotControl.InBackground ? 15000 : (_isDynamicThrottled ? 1000 : 5000);
+_mainHandler?.PostDelayed(PeriodicCheck, nextDelayMs);
 }
 private int _thermalLevel;
 public void OnThermalStatusChanged(int status)
@@ -457,8 +508,10 @@ private void PollPowerSaveAndMemory()
 bool powerSave = _powerManager?.IsPowerSaveMode ?? _isPowerSaveMode;
 if (powerSave != _isPowerSaveMode)
 OnPowerSaveModeChanged(powerSave);
-if (_activityManager is null)
+if (_activityManager is null || Interlocked.CompareExchange(ref _memoryPollRunning, 1, 0) != 0)
 return;
+_ = Task.Run(() =>
+{
 try
 {
 ActivityManager.MemoryInfo info = new();
@@ -467,13 +520,13 @@ if (info.LowMemory)
 {
 RaiseMemoryPressure(MemoryPressureLevel.Shed, "LowMemory");
 }
-else if (info.Threshold > 0 && info.AvailMem < (long)(info.Threshold * 1.5))
+else if (info.Threshold > 0 && info.AvailMem < (long)(info.Threshold * 1.15))
 {
-RaiseMemoryPressure(MemoryPressureLevel.Full, "LowAvailMem");
+RaiseMemoryPressure(MemoryPressureLevel.Tight, "LowAvailMem");
 }
 else if (_memoryPressure > MemoryPressureLevel.Fine
 && DateTime.UtcNow >= _memoryHoldUntilUtc
-&& (info.Threshold <= 0 || info.AvailMem >= info.Threshold * 2))
+&& (info.Threshold <= 0 || info.AvailMem >= (long)(info.Threshold * 1.75)))
 {
 _memoryPressure = (MemoryPressureLevel)((int)_memoryPressure - 1);
 _memoryHoldUntilUtc = _memoryPressure > MemoryPressureLevel.Fine
@@ -484,6 +537,11 @@ Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand($"{{\"t\":\"memoryPressur
 }
 }
 catch { }
+finally
+{
+Interlocked.Exchange(ref _memoryPollRunning, 0);
+}
+});
 }
 private void OnPowerSaveModeChanged(bool enabled)
 {
@@ -508,18 +566,11 @@ try
 {
 await Task.Delay(900, ct).ConfigureAwait(false);
 RuffleFlashUtil? util = Ioc.Default.GetService<RuffleFlashUtil>();
-util?.TrimCaches();
 util?.PostCommand("{\"t\":\"mapShed\"}");
-bool tight = _memoryPressure >= MemoryPressureLevel.Tight;
-if (!tight && _activityManager is not null)
-{
-ActivityManager.MemoryInfo info = new();
-_activityManager.GetMemoryInfo(info);
-tight = info.LowMemory || (info.Threshold > 0 && info.AvailMem < info.Threshold * 2);
-}
-if (tight && (DateTime.UtcNow - _lastGcUtc).TotalSeconds >= 8)
+if (_memoryPressure >= MemoryPressureLevel.Full && (DateTime.UtcNow - _lastGcUtc).TotalSeconds >= 45)
 {
 _lastGcUtc = DateTime.UtcNow;
+util?.TrimCaches();
 GC.Collect(1, GCCollectionMode.Optimized, blocking: false);
 }
 }
@@ -552,12 +603,21 @@ _memoryHoldUntilUtc = now.AddSeconds(30);
 bool escalated = incoming > _memoryPressure;
 if (escalated)
 _memoryPressure = incoming;
-Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand($"{{\"t\":\"memoryPressure\",\"level\":{(int)_memoryPressure}}}");
-Ioc.Default.GetService<RuffleFlashUtil>()?.TrimCaches();
+if (escalated || (now - _lastPressureCommandUtc).TotalSeconds >= 45)
+{
+_lastPressureCommandUtc = now;
+RuffleFlashUtil? util = Ioc.Default.GetService<RuffleFlashUtil>();
+util?.PostCommand($"{{\"t\":\"memoryPressure\",\"level\":{(int)_memoryPressure}}}");
+if (_memoryPressure >= MemoryPressureLevel.Full)
+util?.TrimCaches();
+}
 if (_memoryPressure < MemoryPressureLevel.Full)
+return;
+if (!escalated && (now - _lastPurgeUtc).TotalSeconds < 45)
 return;
 if (Interlocked.CompareExchange(ref _isTrimMemoryRunning, 1, 0) != 0)
 return;
+_lastPurgeUtc = now;
 bool aggressive = _memoryPressure == MemoryPressureLevel.Shed;
 _ = Task.Run(async () =>
 {
@@ -568,7 +628,7 @@ if (MobileShellView.Instance is { } shell)
 {
 await Dispatcher.UIThread.InvokeAsync(shell.PurgeTransientViews, DispatcherPriority.Background);
 }
-if ((DateTime.UtcNow - _lastGcUtc).TotalSeconds >= 8)
+if ((DateTime.UtcNow - _lastGcUtc).TotalSeconds >= 45)
 {
 _lastGcUtc = DateTime.UtcNow;
 GC.Collect(aggressive ? 2 : 1, GCCollectionMode.Optimized, blocking: false);
@@ -583,7 +643,7 @@ finally
 Interlocked.Exchange(ref _isTrimMemoryRunning, 0);
 }
 MemoryPressurePurged?.Invoke();
-if (_showHardwareAlerts && (escalated || (DateTime.UtcNow - _lastMemoryAlertUtc).TotalSeconds >= 30))
+if (_showHardwareAlerts && (escalated || (DateTime.UtcNow - _lastMemoryAlertUtc).TotalSeconds >= 45))
 {
 _lastMemoryAlertUtc = DateTime.UtcNow;
 PostAlert(new HardwareAlertInfo(
@@ -629,7 +689,7 @@ return;
 int effective = ComputeEffectiveTargetFps();
 if (effective <= 0)
 {
-FramePacingController.Instance.ApplyWindowRefreshRate();
+PerformanceMode.RefreshActive(MainActivity.Current);
 FramePacingController.Instance.Stop();
 TargetFpsChanged?.Invoke(0);
 if (_paceWritten)
@@ -641,15 +701,16 @@ catch (Exception ex) { Trace.WriteLine($"[PerfGuard] restore frame rate error: {
 return;
 }
 _paceWritten = true;
+if (Platform.BotControl.InBackground || _isIdleBackground || _isScriptBackground)
+FramePacingController.Instance.Stop();
+else
 FramePacingController.Instance.Start();
 TargetFpsChanged?.Invoke(effective);
-FramePacingController.Instance.ApplyWindowRefreshRate();
+PerformanceMode.RefreshActive(MainActivity.Current);
 try
 {
 string json = string.Create(CultureInfo.InvariantCulture, $"{{\"t\":\"targetFps\",\"fps\":{effective}}}");
 Ioc.Default.GetService<RuffleFlashUtil>()?.PostCommand(json);
-int flashRate = effective > 0 ? effective : 30;
-Ioc.Default.GetService<RuffleFlashUtil>()?.Call("setGameObject", "stage.frameRate", flashRate);
 Trace.WriteLine($"[PerfGuard] Frame pacing applied: effective={effective} (Target={_targetFps}, Guard={_enablePerformanceGuard}, HeatThrottled={_isThermalThrottled}, DynThrottled={_isDynamicThrottled})");
 }
 catch (Exception ex)

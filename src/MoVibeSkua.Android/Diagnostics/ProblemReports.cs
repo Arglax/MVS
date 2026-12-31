@@ -15,6 +15,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
 using Skua.Core.Messaging;
 namespace MoVibeSkua.Android.Diagnostics;
@@ -102,8 +103,12 @@ RunState.Start(FeatureInUse, () => Usage.UsageTracker.CurrentScreen.ToString());
 if (Platform.Army.IsFirst)
 CollectExitRecords();
 CrashPrompt.WhenReady();
+FreezeWatch.Start();
 if (Platform.Army.IsFirst && !Platform.ScheduledLoginRunner.IsScheduledLaunch)
+{
+Views.WhatsNewWindow.ShowOnceWhenReady();
 AppUpdates.CheckWhenReady();
+}
 await Task.Delay(TimeSpan.FromSeconds(15));
 await UploadDecidedAsync();
 });
@@ -118,7 +123,18 @@ string text = args is { Length: > 0 } ? args[0]?.ToString() ?? string.Empty : st
 if (function == "mvsEngineInit")
 _ = Task.Run(() => SaveEngineInit(text));
 else
+{
+FreezeWatch.NotifyEngineReloading();
 _ = Task.Run(() => SaveEngine(text));
+bool legacy = Platform.DeviceProfile.Current.IsLegacyWebView;
+bool allocOrTrap = legacy
+|| text.Contains("handle_alloc_error", StringComparison.OrdinalIgnoreCase)
+|| text.Contains("unreachable", StringComparison.OrdinalIgnoreCase);
+if (allocOrTrap)
+Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleHost>()?.ArmCanvasFallback(sticky: legacy);
+if (legacy)
+_ = Task.Delay(250).ContinueWith(_ => Controls.GameView.Restart("engine crash"));
+}
 };
 }
 public static void SaveEngine(string text)
@@ -146,6 +162,27 @@ catch (Exception ex)
 {
 Trace.WriteLine($"[Report] engine: {ex.Message}");
 }
+}
+public static string? SaveFreeze(string what, string detail, string? state)
+{
+try
+{
+string error = "Game froze: " + what;
+string log = AppLog.ReportLog(15, MaxUserLog - 4000) + "\n--- " + detail + " ---";
+if (!string.IsNullOrWhiteSpace(state))
+log += "\n--- phone and app when it froze ---\n" + state.Trim();
+return SaveRaw("engine", "mvs", error, detail, Hash("engine|" + error), when: DateTime.UtcNow, fatal: false,
+fps: null, wasmMb: null, feature: FreezeFeature, log: log, prompt: false);
+}
+catch (Exception ex)
+{
+Trace.WriteLine($"[Report] freeze: {ex.Message}");
+return null;
+}
+}
+public static void Discard(string id)
+{
+TryDelete(Path.Combine(Folder, id + ".json"));
 }
 private static string? _lastInitSignature;
 private static DateTime _lastInitAt;
@@ -211,6 +248,7 @@ private const string DescriptionKey = "description";
 private const int MaxDescription = 1000;
 private const int MaxUserLog = 48000;
 private const string UserReportFeature = "userReport";
+private const string FreezeFeature = "freezeWatch";
 public static string? SaveUserReport(string? description, string? state)
 {
 try
@@ -453,7 +491,7 @@ string? what = reason == (int)ApplicationExitInfoReason.CrashNative ? $"native c
 : reason == (int)ApplicationExitInfoReason.Anr ? "app not responding: Android closed it"
 : reason == (int)ApplicationExitInfoReason.LowMemory ? "closed by Android for memory"
 : null;
-if (what is null)
+if (what is null || IsHousekeeping(info))
 continue;
 DateTime died = DateTimeOffset.FromUnixTimeMilliseconds(info.Timestamp).UtcDateTime;
 string clues = TraceClues(info);
@@ -477,6 +515,12 @@ catch (Exception ex)
 Trace.WriteLine($"[Report] exit records: {ex.Message}");
 }
 }
+private static bool IsHousekeeping(ApplicationExitInfo info)
+=> OperatingSystem.IsAndroidVersionAtLeast(30)
+&& (int)info.Reason == (int)ApplicationExitInfoReason.LowMemory
+&& ((int)info.Importance >= 300
+|| info.Description?.Contains("REMOVE TASK", StringComparison.OrdinalIgnoreCase) == true
+|| info.ProcessName?.Contains("sandboxed_process", StringComparison.OrdinalIgnoreCase) == true);
 private static string ExitState(ApplicationExitInfo info)
 {
 try
@@ -635,6 +679,26 @@ kinds.Add((Str(report, "kind"), Str(report, "error"), script));
 }
 return kinds;
 }
+public static async Task AnswerOneAsync(string id, bool full = true)
+{
+if (string.IsNullOrWhiteSpace(id))
+return;
+string targetFile = Path.Combine(Folder, id + ".json");
+foreach ((string file, JsonObject report) in Files().ToList())
+{
+if (!string.Equals(file, targetFile, StringComparison.OrdinalIgnoreCase))
+continue;
+if (Str(report, "state") != StateAsk)
+break;
+report["state"] = full ? StateFull : StateMinimal;
+if (!full)
+report.Remove("full");
+lock (FileGate)
+File.WriteAllText(file, report.ToJsonString());
+break;
+}
+await UploadDecidedAsync();
+}
 public static async Task AnswerAsync(bool full = true)
 {
 foreach ((string file, JsonObject report) in Files().ToList())
@@ -650,7 +714,7 @@ File.WriteAllText(file, report.ToJsonString());
 await UploadDecidedAsync();
 }
 private static bool IsUserReport(JsonObject report) =>
-report["context"] is JsonObject context && Str(context, "feature") == UserReportFeature;
+report["context"] is JsonObject context && Str(context, "feature") is UserReportFeature or FreezeFeature;
 private static void DropWaiting()
 {
 foreach ((string file, JsonObject report) in Files().ToList())
@@ -767,7 +831,7 @@ fields[key] = Usage.UsageSync.Value(value.DeepClone());
 if (extra["log"]?.GetValueKind() == JsonValueKind.String)
 {
 string log = AppLog.Redact(extra["log"]!.GetValue<string>());
-bool byPlayer = context["feature"] is JsonValue used && used.TryGetValue(out string? usedName) && usedName == UserReportFeature;
+bool byPlayer = context["feature"] is JsonValue used && used.TryGetValue(out string? usedName) && usedName is UserReportFeature or FreezeFeature;
 int max = byPlayer ? Math.Max(MaxLog, MaxUserLog) : MaxLog;
 fields["log"] = S(log.Length > max ? "(older lines cut)\n" + log[^(max - 20)..] : log);
 }

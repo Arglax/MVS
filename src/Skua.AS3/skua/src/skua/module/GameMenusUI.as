@@ -100,10 +100,34 @@ public class GameMenusUI extends Module {
         } catch (e:Error) {
         }
     }
+    private static function houseMenuToggle(game:*):Boolean {
+        if (game == null || game.world == null || game.world.isMyHouse == null || !game.world.isMyHouse() || game.world.mapLoadInProgress) {
+            return false;
+        }
+        var pop:* = game.ui.mcPopup;
+        var label:String = String(pop.currentLabel);
+        if (label == "House") {
+            try {
+                pop.mcHouseMenu.hideItemHandle();
+            } catch (e:Error) {
+                trace("houseMenu: " + e);
+            }
+            pop.onClose();
+            return true;
+        }
+        if (label == "Init") {
+            pop.fOpen("House");
+            return true;
+        }
+        return false;
+    }
     public static function gameButton(name:String):void {
         try {
             if (name == "temp") {
                 Main.instance.getGame().ui.mcInterface.mcMenu.toggleTempInventory();
+                return;
+            }
+            if (name == "btnHouse" && houseMenuToggle(Main.instance.getGame())) {
                 return;
             }
             var menu:DisplayObjectContainer = Main.instance.getGame().ui.mcInterface.mcMenu as DisplayObjectContainer;

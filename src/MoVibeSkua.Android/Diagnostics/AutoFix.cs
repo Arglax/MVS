@@ -7,7 +7,7 @@ using Skua.Core.Interfaces;
 namespace MoVibeSkua.Android.Diagnostics;
 public static class AutoFix
 {
-private const int OldWebViewMajor = 110;
+private const int OldWebViewMajor = 109;
 private const int LowStorageMb = 300;
 public static bool Running { get; private set; }
 public static async Task<IReadOnlyList<string>> RunAsync()
@@ -35,6 +35,9 @@ long freeMb = StateSnapshot.FreeStorageMb();
 Trace.WriteLine($"[AutoFix] storage free: {freeMb} MB");
 if (freeMb >= 0 && freeMb < LowStorageMb)
 found.Add($"Only {freeMb} MB of storage is free. Free up some space: the game files need room.");
+bool hadEngineError = FreezeWatch.LastEngineError is { } engineErr && DateTime.UtcNow - FreezeWatch.LastEngineErrorAt < TimeSpan.FromMinutes(15);
+if (hadEngineError)
+found.Add($"The game engine stopped responding ({FreezeWatch.LastEngineError}). AutoFix is reloading the game view.");
 await Step("stop script", done, async () =>
 {
 if (Ioc.Default.GetService<IScriptManager>() is not { ScriptRunning: true } scripts)
@@ -65,8 +68,14 @@ return Task.FromResult<string?>(null);
 }).ConfigureAwait(false);
 await Step("reload game", done, () =>
 {
+bool legacy = Platform.DeviceProfile.Current.IsLegacyWebView;
+if (hadEngineError)
+Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleHost>()?.ArmCanvasFallback(sticky: legacy);
+FreezeWatch.ClearLastEngineError();
 Controls.GameView.Restart("AutoFix");
-return Task.FromResult<string?>("Loaded the game again in a new game view.");
+return Task.FromResult<string?>(hadEngineError && legacy
+? "Switched graphics renderer to Canvas fallback and loaded the game again in a new game view."
+: "Loaded the game again in a new game view.");
 }).ConfigureAwait(false);
 Trace.WriteLine($"[AutoFix] finished: {found.Count} found, {done.Count} done");
 Usage.UsageTracker.Feature(found.Count > 0 ? "autoFixFound" : "autoFixClean");

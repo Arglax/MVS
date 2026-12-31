@@ -705,6 +705,14 @@
         clearTimeout(turnInToastTimer);
         turnInToastTimer = setTimeout(() => t.remove(), 3500);
     }
+    function note(text) {
+        css();
+        let t = document.getElementById("mvs-turnin-toast");
+        if (!t) { t = document.createElement("div"); t.id = "mvs-turnin-toast"; document.body.appendChild(t); }
+        t.textContent = String(text || "");
+        clearTimeout(turnInToastTimer);
+        turnInToastTimer = setTimeout(() => t.remove(), 3500);
+    }
     function trimCache(maxKeep) {
         const keepNames = new Set(drops.map(d => d && d.art).filter(Boolean));
         const keys = Object.keys(dropArt);
@@ -734,6 +742,7 @@
         toggleDrops,
         turnInAsk,
         turnInToast,
+        note,
         botOnly,
         trimCache,
         back,

@@ -441,8 +441,9 @@ Log(known
 }
 return (Environment.TickCount, "null");
 }
-else if (Environment.TickCount - lastConnChange >= Options.LoadTimeout && connDetail == lastConnDetail && !_waitForLogin && _watchdogSessionEstablished)
+else if (Environment.TickCount - lastConnChange >= StuckLimit(connDetail) && connDetail == lastConnDetail && !_waitForLogin && _watchdogSessionEstablished)
 {
+int stuckSeconds = StuckLimit(connDetail) / 1000;
 if (connDetail.Contains("loading map"))
 {
 Map.Join("battleon");
@@ -465,12 +466,12 @@ else if (!_playedThisRun && !Manager.ScriptRunning)
 if (!_stuckLeftAlone)
 {
 _stuckLeftAlone = true;
-Trace.WriteLine($"[Login] \"{OneLine(connDetail)}\" has not changed for {Options.LoadTimeout / 1000} s; left alone (no login has succeeded in this run yet).");
+Trace.WriteLine($"[Login] \"{OneLine(connDetail)}\" has not changed for {stuckSeconds} s; left alone (no login has succeeded in this run yet).");
 }
 }
 else
 {
-Log($"Stuck on \"{OneLine(connDetail)}\" for {Options.LoadTimeout / 1000} s. {(Options.AutoRelogin && ScriptOption.ReloginAllowed ? "Triggering auto re-login." : "Going back to the login screen.")}");
+Log($"Stuck on \"{OneLine(connDetail)}\" for {stuckSeconds} s. {(Options.AutoRelogin && ScriptOption.ReloginAllowed ? "Triggering auto re-login." : "Going back to the login screen.")}");
 if (Options.AutoRelogin)
 BeginLogout();
 else
@@ -481,6 +482,10 @@ if (connDetail == lastConnDetail)
 return (lastConnChange, connDetail);
 return (Environment.TickCount, connDetail);
 }
+private int StuckLimit(string connDetail)
+=> connDetail.Contains("Joining Lobby", StringComparison.OrdinalIgnoreCase)
+? Math.Min(Options.LoadTimeout, 12000)
+: Options.LoadTimeout;
 private static string OneLine(string text)
 {
 string flat = string.Join(' ', text.Split(new[] { (char)13, (char)10 }, StringSplitOptions.RemoveEmptyEntries)).Trim();
@@ -567,6 +572,11 @@ if (args is { Length: > 0 } && args[0] is string url)
 {
 try
 {
+url = WikiSlugs.Canonicalize(url);
+IProcessService? opener = Ioc.Default.GetService<IProcessService>();
+if (opener is not null)
+opener.OpenLink(url);
+else
 Process.Start(new ProcessStartInfo
 {
 FileName = url,
@@ -615,7 +625,19 @@ _playerDead = true;
 break;
 }
 if (p is not null)
+{
 _playerDead = false;
+try
+{
+int? hpNow = (int?)p.intHP;
+if (hpNow is > 0)
+Messenger.Send<PlayerHealthMessage, int>(new(hpNow.Value), (int)MessageChannels.GameEvents);
+}
+catch (Exception hpEx)
+{
+Trace.WriteLine($"[Combat] health in packet not read: {hpEx.Message}");
+}
+}
 dynamic anims = data.anims?[0]!;
 if (anims is not null)
 {
@@ -741,7 +763,6 @@ if (Flash.IsWorldLoaded)
 Stats.GetSpace();
 Options.CustomName = string.Empty;
 Options.CustomGuild = string.Empty;
-if (!Servers.HasCredentials)
 {
 string u = Player.Username;
 string p = Player.Password;

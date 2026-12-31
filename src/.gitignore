@@ -237,3 +237,13 @@ service-account*.json
 tools/dashboard/usage_data.*
 tools/dashboard/usage_history.*
 tools/icon/*_2048.png
+google-services.json
+*.apk
+*.aab
+*.keystore
+*.jks
+data/wiki/item-origins.full.json
+docs/perf-2.4.0/screens/
+docs/perf-2.4.0/perf.csv
+*.swf.*.bak
+docs/perf-2.4.0/screens/

@@ -40,6 +40,7 @@ ScheduledLoginStore.Changed += () => Dispatcher.UIThread.Post(RefreshScheduledLo
 Skua.Core.Scripts.ScriptOption.UserAutoReloginChanged = SetAutoReloginFromOptions;
 StrongReferenceMessenger.Default.Register<LoginViewModel, LoginMessage, int>(this, (int)MessageChannels.GameEvents, static (r, _) => r.SeedLoginCredentials());
 Streamer.Changed += _ => Dispatcher.UIThread.Post(OnStreamerChanged);
+ArmyBatchLogin.StateChanged += () => Dispatcher.UIThread.Post(OnBatchLoginStateChanged);
 _ = LoadServers();
 }
 public bool IsStreamer => Streamer.IsOn;
@@ -56,6 +57,8 @@ Password = string.Empty;
 Status = string.Empty;
 }
 RefillAccounts(Accounts.ToList());
+RefreshScheduledLoginSummary();
+OnBatchLoginStateChanged();
 OnPropertyChanged(nameof(IsStreamer));
 OnPropertyChanged(nameof(CanEditAccounts));
 OnPropertyChanged(nameof(ShowForm));
@@ -69,14 +72,80 @@ return true;
 }
 private void RefillAccounts(List<SavedAccount> accounts)
 {
+HashSet<string> previouslySelected = Accounts
+.Where(a => a.IsSelected)
+.Select(a => a.Username)
+.ToHashSet(StringComparer.OrdinalIgnoreCase);
+foreach (SavedAccount old in Accounts)
+old.PropertyChanged -= OnAccountPropertyChanged;
 Accounts.Clear();
 for (int i = 0; i < accounts.Count; i++)
 {
 accounts[i].Index = i;
+if (previouslySelected.Contains(accounts[i].Username))
+accounts[i].IsSelected = true;
+accounts[i].PropertyChanged += OnAccountPropertyChanged;
 Accounts.Add(accounts[i]);
 }
 OnPropertyChanged(nameof(HasAccounts));
+NotifySelectionChanged();
 }
+private void OnAccountPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+{
+if (e.PropertyName == nameof(SavedAccount.IsSelected))
+NotifySelectionChanged();
+}
+private void NotifySelectionChanged()
+{
+OnPropertyChanged(nameof(SelectedAccountCount));
+OnPropertyChanged(nameof(HasSelectedAccounts));
+OnPropertyChanged(nameof(LoginSelectedLabel));
+OnPropertyChanged(nameof(HasMultipleAccounts));
+OnPropertyChanged(nameof(SelectAllLabel));
+}
+private void OnBatchLoginStateChanged()
+{
+OnPropertyChanged(nameof(IsBatchLoginRunning));
+OnPropertyChanged(nameof(BatchLoginStatus));
+OnPropertyChanged(nameof(HasBatchLoginStatus));
+}
+public bool IsBatchLoginRunning => ArmyBatchLogin.IsRunning;
+public string BatchLoginStatus => ArmyBatchLogin.StatusText;
+public bool HasBatchLoginStatus => !string.IsNullOrEmpty(ArmyBatchLogin.StatusText);
+public int SelectedAccountCount => Accounts.Count(a => a.IsSelected);
+public bool HasSelectedAccounts => SelectedAccountCount > 0;
+public string LoginSelectedLabel => SelectedAccountCount > 0 ? $"Login selected ({SelectedAccountCount})" : "Login selected";
+public bool HasMultipleAccounts => Accounts.Count > 1;
+public string SelectAllLabel => Accounts.Count > 0 && Accounts.All(a => a.IsSelected) ? "Clear selection" : "Select all";
+[RelayCommand]
+private void ToggleSelectAll()
+{
+bool selectAll = !Accounts.All(a => a.IsSelected);
+foreach (SavedAccount acc in Accounts)
+acc.IsSelected = selectAll;
+NotifySelectionChanged();
+}
+[RelayCommand]
+private async Task LoginAllClients()
+{
+if (IsBatchLoginRunning || Accounts.Count == 0)
+return;
+IDialogService? dialogs = CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default.GetService<IDialogService>();
+await ArmyBatchLogin.StartAsync(Accounts.ToList(), _bot, dialogs, Server);
+}
+[RelayCommand]
+private async Task LoginSelectedClients()
+{
+if (IsBatchLoginRunning)
+return;
+List<SavedAccount> selected = Accounts.Where(a => a.IsSelected).ToList();
+if (selected.Count == 0)
+return;
+IDialogService? dialogs = CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default.GetService<IDialogService>();
+await ArmyBatchLogin.StartAsync(selected, _bot, dialogs, Server);
+}
+[RelayCommand]
+private void CancelBatchLogin() => ArmyBatchLogin.Cancel();
 private void SeedLoginCredentials()
 {
 try
@@ -146,7 +215,7 @@ if (string.IsNullOrWhiteSpace(Username) || string.IsNullOrWhiteSpace(Password))
 Status = "Enter a username and password.";
 return;
 }
-StoreAccount(Username.Trim(), Password, Server);
+if (StoreAccount(Username.Trim(), Password, Server))
 Usage.UsageTracker.Track(Usage.Signal.ACCOUNT_SAVED);
 IsEditing = false;
 EditingName = null;
@@ -159,8 +228,15 @@ string? oldPass = _prefs?.GetString("pass", null);
 if (!string.IsNullOrEmpty(oldPass) && !string.IsNullOrWhiteSpace(_username)
 && !accounts.Exists(a => a.Username.Equals(_username, StringComparison.OrdinalIgnoreCase)))
 {
-accounts.Add(new SavedAccount { Username = _username, Password = oldPass, Server = _server });
-SavedAccounts.Save(accounts);
+List<SavedAccount>? moved = SavedAccounts.Update(list =>
+{
+if (!list.Exists(a => a.Username.Equals(_username, StringComparison.OrdinalIgnoreCase)))
+list.Add(new SavedAccount { Username = _username, Password = oldPass, Server = _server });
+});
+if (moved is null)
+oldPass = null;
+else
+accounts = moved;
 }
 if (oldPass is not null)
 _prefs?.Edit()?.Remove("pass")?.Apply();
@@ -176,24 +252,32 @@ if (string.IsNullOrWhiteSpace(Username) || string.IsNullOrWhiteSpace(Password))
 Status = "Enter a username and password to save the account.";
 return;
 }
-StoreAccount(Username.Trim(), Password, Server);
+if (!StoreAccount(Username.Trim(), Password, Server))
+{
+Status = SavedAccounts.NotSavedNote;
+return;
+}
 Usage.UsageTracker.Track(Usage.Signal.ACCOUNT_SAVED);
 IsEditing = false;
 EditingName = null;
 Status = Streamer.Mask($"Saved {Username.Trim()} on this phone.");
 }
-private void StoreAccount(string user, string pass, string server)
+private bool StoreAccount(string user, string pass, string server)
 {
-SavedAccount? existing = Accounts.FirstOrDefault(a => a.Username.Equals(user, StringComparison.OrdinalIgnoreCase));
 SavedAccount account = new() { Username = user, Password = pass, Server = string.IsNullOrWhiteSpace(server) ? "Twilly" : server };
-account.Index = existing is not null ? Accounts.IndexOf(existing) : Accounts.Count;
-if (existing is not null)
-Accounts[account.Index] = account;
+List<SavedAccount>? saved = SavedAccounts.Update(list =>
+{
+int at = list.FindIndex(a => a.Username.Equals(user, StringComparison.OrdinalIgnoreCase));
+if (at >= 0)
+list[at] = account;
 else
-Accounts.Add(account);
-SavedAccounts.Save(Accounts);
-OnPropertyChanged(nameof(HasAccounts));
+list.Add(account);
+});
+if (saved is null)
+return false;
+RefillAccounts(saved);
 OnPropertyChanged(nameof(ShowForm));
+return true;
 }
 [RelayCommand]
 private async Task QuickLogin(SavedAccount? account)
@@ -202,7 +286,7 @@ if (account is null || IsBusy)
 return;
 Username = account.Username;
 Password = account.Password;
-Server = account.Server;
+Server = PickerServer(account.Server);
 Usage.UsageTracker.Track(Usage.Signal.LOGIN_QUICK);
 await Login();
 }
@@ -215,7 +299,15 @@ if (IsBusy)
 return (false, "a login is already running");
 if (!string.IsNullOrWhiteSpace(server))
 account = new SavedAccount { Username = account.Username, Password = account.Password, Server = server };
+_skipStoreOnLogin = true;
+try
+{
 await QuickLogin(account);
+}
+finally
+{
+_skipStoreOnLogin = false;
+}
 bool ok = await Task.Run(() => { try { return _bot.Player.LoggedIn; } catch { return false; } });
 return ok ? (true, string.Empty) : (false, _bot.Servers.LastLoginError is { } why ? why : "login did not complete");
 }
@@ -229,7 +321,7 @@ if (account is null)
 return;
 Username = account.Username;
 Password = account.Password;
-Server = account.Server;
+Server = PickerServer(account.Server);
 EditingName = account.Username;
 IsEditing = true;
 Status = string.Empty;
@@ -242,9 +334,14 @@ return;
 Usage.UsageTracker.Feature("accountRemove");
 if (account is null)
 return;
-Accounts.Remove(account);
-SavedAccounts.Save(Accounts);
-OnPropertyChanged(nameof(HasAccounts));
+List<SavedAccount>? saved = SavedAccounts.Update(list =>
+list.RemoveAll(a => a.Username.Equals(account.Username, StringComparison.OrdinalIgnoreCase)));
+if (saved is null)
+{
+Status = SavedAccounts.NotSavedNote;
+return;
+}
+RefillAccounts(saved);
 OnPropertyChanged(nameof(ShowForm));
 IsEditing = false;
 EditingName = null;
@@ -289,17 +386,32 @@ Skua.Core.Scripts.ScriptOption.KeepLoggedIn = on;
 CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default.GetRequiredService<IScriptOption>().AutoRelogin = on;
 System.Diagnostics.Trace.WriteLine($"[Login] auto re-login is {(on ? "on" : "off")} (Accounts page switch)");
 }
+private string PickerServer(string? name)
+{
+if (string.IsNullOrWhiteSpace(name))
+return string.Empty;
+string trimmed = name.Trim();
+string? match = Servers.FirstOrDefault(s => s.Equals(trimmed, StringComparison.OrdinalIgnoreCase))
+?? Servers.FirstOrDefault(s => s.StartsWith(trimmed + " (", StringComparison.OrdinalIgnoreCase));
+if (match is not null)
+return match;
+Servers.Insert(0, trimmed);
+return trimmed;
+}
 private async Task LoadServers()
 {
 try
 {
 List<Server> servers = await _bot.Servers.GetServers(true);
 foreach (Server s in servers.Where(s => s.Online).OrderBy(s => s.Name))
+{
+if (!Servers.Contains(s.Name))
 Servers.Add(s.Name);
+}
 string? wanted = !string.IsNullOrWhiteSpace(Server) && Servers.Contains(Server) ? Server : _preferredServer;
-Server = Servers.Contains(wanted) ? wanted
+Server = !string.IsNullOrWhiteSpace(wanted) ? PickerServer(wanted)
 : Servers.Contains("Twilly") ? "Twilly"
-: Servers.FirstOrDefault() ?? wanted;
+: Servers.FirstOrDefault() ?? string.Empty;
 }
 catch (Exception ex)
 {
@@ -403,9 +515,10 @@ editor.PutBoolean("remember", Remember);
 editor.PutString("server", Server);
 editor.PutString("user", Username);
 editor.Apply();
-if (Remember)
+if (Remember && !_skipStoreOnLogin)
 StoreAccount(Username.Trim(), Password, Server);
 }
+private bool _skipStoreOnLogin;
 [ObservableProperty]
 private string _scheduledLoginSummary = string.Empty;
 private void RefreshScheduledLoginSummary()
@@ -414,7 +527,9 @@ ScheduledLoginConfig cfg = ScheduledLoginStore.Load();
 if (cfg.Enabled)
 {
 (SavedAccount? acc, string srv) = ScheduledLoginStore.ResolveAccountAndServer(cfg);
-string who = acc?.Username ?? "No account selected";
+string who = acc is not null
+? (Streamer.IsOn ? Streamer.Mask(acc.Username) : acc.Username)
+: "No account selected";
 ScheduledLoginSummary = $"ON · Daily {cfg.Hour:00}:{cfg.Minute:00} · {who} ({srv})";
 }
 else

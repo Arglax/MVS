@@ -201,7 +201,7 @@ private static void Save(string file, object value)
 {
 try
 {
-string temporary = file + ".tmp";
+string temporary = $"{file}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
 File.WriteAllText(temporary, JsonConvert.SerializeObject(value));
 File.Move(temporary, file, true);
 }

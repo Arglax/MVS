@@ -290,16 +290,24 @@ public class ClassRatingsUI extends Module {
         }
         var t:TextField = chip.getChildByName("t") as TextField;
         var text:String = "MVS: " + FOCUS_LABELS[_focus] + "  >";
+        var size:int = TouchInventoryUI.tiBagBig ? 15 : 11;
+        if (Number(t.defaultTextFormat.size) != size) {
+            var f:TextFormat = t.defaultTextFormat;
+            f.size = size;
+            t.defaultTextFormat = f;
+            t.text = "";
+        }
         if (t.text != text) {
             t.text = text;
             chip.graphics.clear();
             chip.graphics.lineStyle(1, 0x8A6A2E);
             chip.graphics.beginFill(0x1C1714, 0.95);
-            chip.graphics.drawRoundRect(0, 0, t.width + 16, 20, 10, 10);
+            chip.graphics.drawRoundRect(0, 0, t.width + 16, Math.max(20, t.height + 2), 10, 10);
             chip.graphics.endFill();
         }
+        var ch:Number = Math.max(20, t.height + 2);
         chip.x = title.x + (title.width - title.textWidth) / 2 + title.textWidth + 14;
-        chip.y = title.y + (title.height - 20) / 2;
+        chip.y = title.y + (title.height - ch) / 2;
     }
     private function favStore(game:*):* {
         if (_favStore === undefined) {

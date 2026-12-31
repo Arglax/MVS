@@ -501,6 +501,8 @@ _root = SettingsRoot.CreateDefaults();
 private SettingsRoot? ReadSettingsFile()
 {
 string json = File.ReadAllText(ClientFileSources.SkuaSettingsDIR);
+if (string.IsNullOrWhiteSpace(json))
+return null;
 SettingsRoot? loaded = JsonSerializer.Deserialize<SettingsRoot>(json, GetJsonOptions());
 if (loaded == null)
 return null;
@@ -517,11 +519,17 @@ return loaded;
 private void SaveSettings()
 {
 bool mutexAcquired = false;
+string tempFile = $"{ClientFileSources.SkuaSettingsDIR}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
 try
 {
-_fileMutex.WaitOne();
+try
+{
+mutexAcquired = _fileMutex.WaitOne(TimeSpan.FromSeconds(5));
+}
+catch (AbandonedMutexException)
+{
 mutexAcquired = true;
-string tempFile = ClientFileSources.SkuaSettingsDIR + ".tmp";
+}
 JsonSerializerOptions options = GetJsonOptions();
 string json = JsonSerializer.Serialize(_root, options);
 File.WriteAllText(tempFile, json);
@@ -533,10 +541,17 @@ notifyEvent.Set();
 }
 catch { }
 }
+catch
+{
+try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { }
+throw;
+}
 finally
 {
 if (mutexAcquired)
-_fileMutex.ReleaseMutex();
+{
+try { _fileMutex.ReleaseMutex(); } catch { }
+}
 }
 }
 private void EnsureRoleDefaults()

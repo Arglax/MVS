@@ -32,6 +32,21 @@ catch { }
 return null;
 }
 }
+public static void SetServer(string server)
+{
+if (string.IsNullOrWhiteSpace(server))
+return;
+try
+{
+Directory.CreateDirectory(Army.StatusDirectory);
+File.WriteAllText(ServerFile, server.Trim());
+Trace.WriteLine($"[BatchLogin] team server={server.Trim()}");
+}
+catch (Exception ex)
+{
+Trace.WriteLine($"[BatchLogin] team server write failed: {ex.Message}");
+}
+}
 public static void Set(string server, int room, IEnumerable<string> usernames)
 {
 try
@@ -43,9 +58,13 @@ File.WriteAllText(ServerFile, server);
 Directory.CreateDirectory(ClientFileSources.SkuaDIR);
 File.WriteAllText(RoomFile, room.ToString(System.Globalization.CultureInfo.InvariantCulture));
 Directory.CreateDirectory(ClientFileSources.SkuaOptionsDIR);
+int count = 0;
 foreach (string name in usernames)
+{
 SetCoreBotsRoom(name, room);
-Trace.WriteLine($"[RunAll] team server={server} room={room} accounts={string.Join(",", usernames)}");
+count++;
+}
+Trace.WriteLine($"[RunAll] team server={server} room={room} accounts={count}");
 }
 catch (Exception ex)
 {

@@ -14,6 +14,11 @@ flyout.Opening += ClassFlyout_Opening;
 ClassList.SelectionChanged += ClassList_SelectionChanged;
 ClassSearchBox.AddHandler(PointerPressedEvent, (_, _) => ClassSearchBox.Focusable = true, RoutingStrategies.Tunnel);
 ModeBox.DropDownOpened += (_, _) => (DataContext as AutoViewModel)?.SyncEquippedClassCommand.Execute(null);
+QuickSwapExpander.PropertyChanged += (_, e) =>
+{
+if (e.Property == global::Avalonia.Controls.Expander.IsExpandedProperty && QuickSwapExpander.IsExpanded)
+(DataContext as AutoViewModel)?.RefreshSwapChoicesCommand.Execute(null);
+};
 AttachedToVisualTree += (_, _) =>
 {
 if (DataContext is not AutoViewModel vm)

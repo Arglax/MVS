@@ -21,4 +21,5 @@ public int CapePatternID { get; set; }
 public int CapeProcID { get; set; }
 public string Pet { get; set; } = string.Empty;
 public string Amulet { get; set; } = string.Empty;
+public string Potion { get; set; } = string.Empty;
 }

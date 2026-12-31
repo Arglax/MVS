@@ -23,6 +23,7 @@ private PowerManager.WakeLock? _wakeLock;
 private WifiManager.WifiLock? _wifiLock;
 private readonly Dictionary<int, ClientConnection> _held = new();
 public static bool IsRunning { get; private set; }
+public static bool StartupDone { get; set; }
 public static void Start(Context context) => StartForeground(context, new Intent(context, typeof(KeepAliveService)));
 public static void Hold(Context context, int slot)
 {
@@ -51,6 +52,15 @@ context.StopService(new Intent(context, typeof(KeepAliveService)));
 }
 private static void StartForeground(Context context, Intent intent)
 {
+try
+{
+context.StartService(intent);
+return;
+}
+catch (Java.Lang.IllegalStateException ex)
+{
+System.Diagnostics.Trace.WriteLine($"[KeepAlive] plain start refused, app in the background: {ex.Message}");
+}
 if (Build.VERSION.SdkInt >= BuildVersionCodes.O)
 context.StartForegroundService(intent);
 else

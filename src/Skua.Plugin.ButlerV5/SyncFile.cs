@@ -21,6 +21,7 @@ public bool ScriptOn;
 public string ScriptName = "";
 public string Declined = "";
 public bool Parking;
+public bool Swapping;
 public string SendAllTarget = "";
 public string SendAllCommand = "";
 public List<string> SendAllRecipients = new();
@@ -47,6 +48,7 @@ sb.Append("script=").Append(ScriptOn ? '1' : '0').Append('\n');
 sb.Append("scriptname=").Append(ScriptName).Append('\n');
 sb.Append("declined=").Append(Declined).Append('\n');
 sb.Append("parking=").Append(Parking ? '1' : '0').Append('\n');
+sb.Append("swapping=").Append(Swapping ? '1' : '0').Append('\n');
 sb.Append("sendalltarget=").Append(SendAllTarget).Append('\n');
 sb.Append("sendallcommand=").Append(SendAllCommand).Append('\n');
 sb.Append("sendallrecipients=").Append(string.Join(",", SendAllRecipients)).Append('\n');
@@ -90,6 +92,7 @@ case "script": data.ScriptOn = value == "1"; break;
 case "scriptname": data.ScriptName = value; break;
 case "declined": data.Declined = value; break;
 case "parking": data.Parking = value == "1"; break;
+case "swapping": data.Swapping = value == "1"; break;
 case "sendalltarget": data.SendAllTarget = value; break;
 case "sendallcommand": data.SendAllCommand = value; break;
 case "sendallrecipients":
@@ -118,7 +121,7 @@ try
 {
 System.IO.Directory.CreateDirectory(Directory);
 string path = PathFor(data.Username);
-string temp = path + ".tmp";
+string temp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
 string content = data.Serialize();
 for (int attempt = 0; attempt < 3; attempt++)
 {

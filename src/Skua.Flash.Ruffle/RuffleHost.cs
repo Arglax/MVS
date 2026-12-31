@@ -33,6 +33,10 @@ private volatile HttpClient _http;
 private string? _proxyKey;
 private volatile string? _activeProxyHost;
 private int _trimRunning;
+private long _cacheBytes = -1;
+private long _lastTrimTick;
+private const int MaxCacheFiles = 1500;
+private readonly SemaphoreSlim _cacheWriteGate = new(2, 2);
 private TcpListener? _listener;
 private List<(string Host, int Port)>? _serverList;
 public RuffleHost(RuffleHostOptions? options = null)
@@ -77,6 +81,12 @@ HttpClient next = CreateHttpClient(proxyUri, bypassList);
 HttpClient prev = _http;
 _http = next;
 _retiredClients.Add(prev);
+_ = Task.Delay(TimeSpan.FromSeconds(90)).ContinueWith(_ =>
+{
+lock (_proxyLock)
+_retiredClients.Remove(prev);
+try { prev.Dispose(); } catch { }
+});
 changed = true;
 }
 if (changed)
@@ -287,8 +297,9 @@ List<KeyValuePair<string, string>> cacheHeaders = new()
 {
 new("X-Content-Type-Options", "nosniff"),
 new("Content-Security-Policy", "sandbox"),
-new("Cache-Control", "public, max-age=86400")
+new("Cache-Control", "no-store")
 };
+NoteGameFileServed(uri);
 await WriteResponse(stream, 200, "OK", "application/x-shockwave-flash", cachedSwf, head.KeepAlive, ct, cacheHeaders).ConfigureAwait(false);
 return;
 }
@@ -320,22 +331,31 @@ try
 bool idempotent = head.Method is "GET" or "HEAD";
 int[] waits = { 2000, 3000, 5000, 8000 };
 HttpResponseMessage? sent = null;
+byte[]? content = null;
+bool bodyRetried = false;
 for (int attempt = 0; ; attempt++)
 {
 using HttpRequestMessage request = NewRequest();
 try
 {
 sent = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-break;
 }
 catch (HttpRequestException ex) when (idempotent && attempt < waits.Length && !ct.IsCancellationRequested)
 {
 Trace.WriteLine($"[RuffleHost] proxy {uri.Host}{uri.AbsolutePath} failed ({ex.Message}); trying again");
 await Task.Delay(waits[attempt], ct).ConfigureAwait(false);
+continue;
 }
+content = await ReadBodyOrStall(sent, uri, ct).ConfigureAwait(false);
+if (content is not null)
+break;
+sent.Dispose();
+if (!idempotent || bodyRetried)
+throw new TaskCanceledException($"Response body from {uri.Host}{uri.AbsolutePath} stalled.");
+bodyRetried = true;
+Trace.WriteLine($"[RuffleHost] proxy {uri.Host}{uri.AbsolutePath} body stalled; asking once more");
 }
 using HttpResponseMessage response = sent;
-byte[] content = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
 NetMeter.Download(uri.AbsolutePath, content.Length + body.Length);
 string contentType = response.Content.Headers.ContentType?.ToString() ?? GuessContentType(uri.AbsolutePath);
 bool expectsGamePayload = IsSwfRequest(uri) || uri.AbsolutePath.Contains("/api/data/gameversion", StringComparison.OrdinalIgnoreCase);
@@ -352,6 +372,9 @@ List<KeyValuePair<string, string>> errHeaders = new() { new("X-MVS-Load-Failure"
 await WriteResponse(stream, 502, "Bad Gateway", "text/plain", Encoding.UTF8.GetBytes(detail), head.KeepAlive, ct, errHeaders).ConfigureAwait(false);
 return;
 }
+if ((int)response.StatusCode is >= 200 and < 300)
+NoteGameFileServed(uri);
+bool shouldCacheSwf = false;
 if ((int)response.StatusCode == 407)
 {
 string detail = "Network proxy requires authentication (HTTP 407).";
@@ -365,19 +388,24 @@ _ = ReloadWhenReachable(uri.Host);
 }
 else if ((int)response.StatusCode == 200 && cacheableSwf && HasValidSwfMagic(content) && !IsNoStore(response))
 {
-TryWriteSwfCache(uri, content);
+shouldCacheSwf = true;
 }
 List<KeyValuePair<string, string>> headers = new()
 {
 new("X-Content-Type-Options", "nosniff"),
-new("Content-Security-Policy", "sandbox")
+new("Content-Security-Policy", "sandbox"),
+new("Cache-Control", "no-store")
 };
 foreach (string name in _forwardedResponseHeaders)
 {
+if (name is "Cache-Control" or "ETag" or "Last-Modified" or "Expires")
+continue;
 if (response.Headers.TryGetValues(name, out IEnumerable<string>? values) || response.Content.Headers.TryGetValues(name, out values))
 headers.Add(new(name, string.Join(", ", values)));
 }
 await WriteResponse(stream, (int)response.StatusCode, response.ReasonPhrase ?? "OK", contentType, content, head.KeepAlive, ct, headers).ConfigureAwait(false);
+if (shouldCacheSwf)
+QueueWriteSwfCache(uri, content);
 }
 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or AuthenticationException)
 {
@@ -395,18 +423,59 @@ await WriteResponse(stream, 502, "Bad Gateway", "text/plain", Encoding.UTF8.GetB
 private static bool IsStartupFile(Uri uri) =>
 uri.AbsolutePath.Contains("/api/data/gameversion", StringComparison.OrdinalIgnoreCase)
 || uri.AbsolutePath.Contains("/gamefiles/Game", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.EndsWith(".swf", StringComparison.OrdinalIgnoreCase);
+private static readonly TimeSpan BodyStallLimit = TimeSpan.FromSeconds(30);
+private static async Task<byte[]?> ReadBodyOrStall(HttpResponseMessage response, Uri uri, CancellationToken ct)
+{
+Stopwatch elapsed = Stopwatch.StartNew();
+using CancellationTokenSource stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+stall.CancelAfter(BodyStallLimit);
+try
+{
+await using Stream body = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
+long? length = response.Content.Headers.ContentLength;
+using MemoryStream buffer = length is > 0 and <= 64 * 1024 * 1024 ? new MemoryStream((int)length.Value) : new MemoryStream();
+byte[] chunk = new byte[81920];
+int read;
+while ((read = await body.ReadAsync(chunk, stall.Token).ConfigureAwait(false)) > 0)
+{
+buffer.Write(chunk, 0, read);
+stall.CancelAfter(BodyStallLimit);
+}
+return buffer.ToArray();
+}
+catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+{
+Trace.WriteLine($"[RuffleHost] proxy {uri.Host}{uri.AbsolutePath} body stalled after {elapsed.ElapsedMilliseconds} ms");
+return null;
+}
+}
 private int _recovering;
+private int _startupFailures;
+private static readonly int[] _startupRetrySeconds = { 5, 15, 60, 300 };
+private void NoteGameFileServed(Uri uri)
+{
+if (IsSwfRequest(uri) && IsStartupFile(uri))
+Interlocked.Exchange(ref _startupFailures, 0);
+}
 private async Task ReloadWhenReachable(string host)
 {
 if (Interlocked.Exchange(ref _recovering, 1) == 1)
 return;
 try
 {
-Trace.WriteLine($"[RuffleHost] the game couldn't start ({host} unreachable); reloading it once the connection is back");
+int failures = Interlocked.Increment(ref _startupFailures);
+int wait = _startupRetrySeconds[Math.Min(failures, _startupRetrySeconds.Length) - 1];
+Trace.WriteLine($"[RuffleHost] the game couldn't start ({host}, failure {failures} in a row); reload scheduled in {wait} s, once the connection is back");
 DateTime until = DateTime.UtcNow.AddMinutes(15);
 while (DateTime.UtcNow < until)
 {
-await Task.Delay(5000).ConfigureAwait(false);
+await Task.Delay(wait * 1000).ConfigureAwait(false);
+wait = 5;
+if (Volatile.Read(ref _startupFailures) == 0)
+{
+Trace.WriteLine("[RuffleHost] the game started meanwhile; reload dropped");
+return;
+}
 try
 {
 bool reachable = false;
@@ -532,6 +601,16 @@ catch
 return false;
 }
 }
+private void QueueWriteSwfCache(Uri uri, byte[] data)
+{
+if (string.IsNullOrWhiteSpace(_options.CacheDirectory) || !_cacheWriteGate.Wait(0))
+return;
+_ = Task.Run(() =>
+{
+try { TryWriteSwfCache(uri, data); }
+finally { _cacheWriteGate.Release(); }
+});
+}
 private void TryWriteSwfCache(Uri uri, byte[] data)
 {
 string? dir = _options.CacheDirectory;
@@ -541,11 +620,19 @@ try
 {
 Directory.CreateDirectory(dir);
 string target = CachePathFor(uri);
+long prevLen = File.Exists(target) ? new FileInfo(target).Length : 0;
 string tmp = $"{target}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
 File.WriteAllBytes(tmp, data);
 File.Move(tmp, target, overwrite: true);
-if (Interlocked.Exchange(ref _trimRunning, 1) == 0)
+long cur = Interlocked.Read(ref _cacheBytes);
+long nextBytes = cur < 0 ? data.Length : Math.Max(0, cur - prevLen + data.Length);
+Interlocked.Exchange(ref _cacheBytes, nextBytes);
+if (nextBytes > _options.MaxCacheBytes
+&& Environment.TickCount64 - Interlocked.Read(ref _lastTrimTick) >= 60_000
+&& Interlocked.Exchange(ref _trimRunning, 1) == 0)
+{
 _ = Task.Run(TrimDiskCacheIfNeeded);
+}
 }
 catch
 {
@@ -557,7 +644,10 @@ try
 {
 string? dir = _options.CacheDirectory;
 if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+{
+Interlocked.Exchange(ref _cacheBytes, 0);
 return;
+}
 DateTime staleTmpCutoff = DateTime.UtcNow.AddMinutes(-5);
 foreach (string tmp in Directory.EnumerateFiles(dir, "*.tmp"))
 {
@@ -569,25 +659,29 @@ File.Delete(tmp);
 catch { }
 }
 long budget = _options.MaxCacheBytes;
-if (budget <= 0)
-return;
 List<FileInfo> files = new DirectoryInfo(dir).GetFiles("*.swf").OrderBy(f => f.LastWriteTimeUtc).ToList();
 long total = files.Sum(f => f.Length);
-if (total <= budget)
-return;
-long targetBytes = (long)(budget * 0.8);
+int count = files.Count;
+if ((budget > 0 && total > budget) || count > MaxCacheFiles)
+{
+long targetBytes = budget > 0 ? (long)(budget * 0.8) : long.MaxValue;
+int targetCount = (int)(MaxCacheFiles * 0.8);
 foreach (FileInfo f in files)
 {
-if (total <= targetBytes)
+if (total <= targetBytes && count <= targetCount)
 break;
 long len = f.Length;
 try
 {
 f.Delete();
 total -= len;
+count--;
 }
 catch { }
 }
+}
+Interlocked.Exchange(ref _cacheBytes, Math.Max(0, total));
+Interlocked.Exchange(ref _lastTrimTick, Environment.TickCount64);
 }
 catch
 {
@@ -599,24 +693,17 @@ Interlocked.Exchange(ref _trimRunning, 0);
 }
 public long GetGameCacheSizeBytes()
 {
-string? dir = _options.CacheDirectory;
-if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+long cached = Volatile.Read(ref _cacheBytes);
+if (cached >= 0)
+return cached;
+if (!string.IsNullOrWhiteSpace(_options.CacheDirectory) && Interlocked.Exchange(ref _trimRunning, 1) == 0)
+_ = Task.Run(TrimDiskCacheIfNeeded);
 return 0;
-try
-{
-long sum = 0;
-foreach (FileInfo f in new DirectoryInfo(dir).GetFiles("*.swf"))
-sum += f.Length;
-return sum;
-}
-catch
-{
-return 0;
-}
 }
 public int ClearGameCache()
 {
 string? dir = _options.CacheDirectory;
+Interlocked.Exchange(ref _cacheBytes, 0);
 if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
 return 0;
 int removed = 0;
@@ -674,12 +761,41 @@ return;
 }
 await BridgeSocket(socket, host, port, ct).ConfigureAwait(false);
 }
-private static async Task BridgeSocket(WebSocket socket, string host, int port, CancellationToken ct)
+private static readonly TimeSpan SocketConnectLimit = TimeSpan.FromSeconds(10);
+private static async Task<TcpClient> ConnectSocket(string host, int port, CancellationToken ct)
 {
-using TcpClient tcp = new() { NoDelay = true };
+Stopwatch elapsed = Stopwatch.StartNew();
+for (int attempt = 0; ; attempt++)
+{
+TcpClient tcp = new() { NoDelay = true };
+using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+limit.CancelAfter(SocketConnectLimit);
 try
 {
-await tcp.ConnectAsync(host, port, ct).ConfigureAwait(false);
+await tcp.ConnectAsync(host, port, limit.Token).ConfigureAwait(false);
+Trace.WriteLine($"[RuffleHost] socket connect {host}:{port} took {elapsed.ElapsedMilliseconds} ms");
+return tcp;
+}
+catch (Exception ex) when (attempt == 0 && !ct.IsCancellationRequested)
+{
+tcp.Dispose();
+string why = limit.IsCancellationRequested ? "timed out" : ex.Message;
+Trace.WriteLine($"[RuffleHost] socket connect {host}:{port} failed after {elapsed.ElapsedMilliseconds} ms ({why}); trying once more");
+}
+catch (Exception ex)
+{
+tcp.Dispose();
+Trace.WriteLine($"[RuffleHost] socket connect {host}:{port} gave up after {elapsed.ElapsedMilliseconds} ms ({ex.GetType().Name})");
+throw;
+}
+}
+}
+private static async Task BridgeSocket(WebSocket socket, string host, int port, CancellationToken ct)
+{
+TcpClient? connected = null;
+try
+{
+connected = await ConnectSocket(host, port, ct).ConfigureAwait(false);
 }
 catch (Exception ex)
 {
@@ -687,6 +803,7 @@ Trace.WriteLine($"[RuffleHost] socket connect {host}:{port} failed: {ex.Message}
 try { await socket.CloseAsync(WebSocketCloseStatus.EndpointUnavailable, "connect failed", ct).ConfigureAwait(false); } catch { }
 return;
 }
+using TcpClient tcp = connected;
 Trace.WriteLine($"[RuffleHost] socket bridged to {host}:{port}");
 NetworkStream net = tcp.GetStream();
 using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -765,7 +882,20 @@ for (int i = 1; i <= 20; i++)
 for (int port = 5588; port <= 5600; port++)
 list.Add(($"sock{i}.aq.com", port));
 }
+foreach (string host in new[] { "asia.game.artix.com", "euro.aqw.artix.com" })
+{
+for (int port = 5588; port <= 5600; port++)
+list.Add((host, port));
+}
 return list.ToArray();
+}
+private volatile bool _canvasFallbackArmed;
+private volatile bool _canvasFallbackSticky;
+public void ArmCanvasFallback(bool sticky = false)
+{
+_canvasFallbackArmed = true;
+if (sticky)
+_canvasFallbackSticky = true;
 }
 private string BuildConfigJson()
 {
@@ -782,6 +912,11 @@ w.WriteString("quality", _options.Quality);
 w.WriteNumber("frameRate", _options.FrameRate);
 w.WriteNumber("maxPixelRatio", _options.MaxPixelRatio);
 w.WriteString("preferredRenderer", _options.PreferredRenderer);
+w.WriteBoolean("legacyWebView", _options.LegacyWebView);
+bool useCanvasFallback = _canvasFallbackSticky || _canvasFallbackArmed;
+_canvasFallbackArmed = false;
+if (useCanvasFallback)
+w.WriteBoolean("canvasFallback", true);
 w.WriteNumber("touchRowH", _options.TouchListRowHeight);
 w.WriteString("engineMemory", _options.EngineMemory);
 w.WriteStartArray("socketProxy");
@@ -836,15 +971,18 @@ if (patched.Contains(hiddenCheck, StringComparison.Ordinal))
 patched = patched.Replace(hiddenCheck, "(document.hidden||window.__mvsBackground)?(this.lastActivePlayingState", StringComparison.Ordinal);
 else
 Trace.WriteLine("[RuffleHost] WARNING: background tick patch did not apply; the game may stop in the background.");
-const string workerWait = "self.onmessage = () => {\n                setTimeout(() => self.postMessage(\"tick\"), intervalMs);\n            };";
-if (patched.Contains(workerWait, StringComparison.Ordinal))
-patched = patched.Replace(workerWait, "let next = Date.now() + intervalMs;\n            self.onmessage = () => {\n                next = Math.max(next + intervalMs, Date.now());\n                setTimeout(() => self.postMessage(\"tick\"), Math.max(0, next - Date.now()));\n            };", StringComparison.Ordinal);
+string paced = WorkerWaitRegex().Replace(patched,
+"let next = Date.now() + intervalMs;\n            self.onmessage = () => {\n                next = Math.max(next + intervalMs, Date.now());\n                setTimeout(() => self.postMessage(\"tick\"), Math.max(0, next - Date.now()));\n            };");
+if (!ReferenceEquals(paced, patched) && paced != patched)
+patched = paced;
 else
 Trace.WriteLine("[RuffleHost] WARNING: background tick pacing patch did not apply.");
 return Encoding.UTF8.GetBytes(patched);
 }
 [GeneratedRegex(@"return new Function\(`return \(\$\{(\w+)\}\)\(\.\.\.arguments\);`\)\(\.\.\.(\w+)\)")]
 private static partial Regex ExternalCallRegex();
+[GeneratedRegex(@"self\.onmessage\s*=\s*\(\)\s*=>\s*\{\r?\n\s*setTimeout\(\(\)\s*=>\s*self\.postMessage\(""tick""\),\s*intervalMs\);\r?\n\s*\};")]
+private static partial Regex WorkerWaitRegex();
 private async Task WriteResource(Stream stream, string name, bool keepAlive, CancellationToken ct)
 {
 byte[]? data = GetResource(name);

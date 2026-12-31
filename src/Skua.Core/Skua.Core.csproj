@@ -44,5 +44,8 @@
     </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Skills\MvsCoreSkills.json" LogicalName="MvsCoreSkills.json" />
+    <EmbeddedResource Include="Skills\Data\ultrabosses.json.gz" LogicalName="UltraPub.ultrabosses.json.gz" />
+    <EmbeddedResource Include="Skills\Data\consumables.json.gz" LogicalName="UltraPub.consumables.json.gz" />
+    <EmbeddedResource Include="Skills\Data\wiki-slugs.json.gz" LogicalName="WikiSlugs.wiki-slugs.json.gz" />
   </ItemGroup>
 </Project>

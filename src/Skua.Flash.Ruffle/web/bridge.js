@@ -5,11 +5,141 @@
     let socket = null;
     let player = null;
     let backlog = [];
+    const hostEventsKey = "mvs.local.host-events.v1";
+    const hostEvents = (() => {
+        try {
+            const parsed = JSON.parse(localStorage.getItem(hostEventsKey) || "[]");
+            return Array.isArray(parsed)
+                ? parsed.filter(x => Array.isArray(x) && x.length === 2 && Number.isFinite(x[0]) && typeof x[1] === "string" && x[1].length <= 150).slice(-6)
+                : [];
+        } catch (e) { return []; }
+    })();
+    function recordHostEvent(msg) {
+        const now = Date.now();
+        const prev = hostEvents[hostEvents.length - 1];
+        if (prev && prev[1] === msg && now - prev[0] < 60000) return;
+        hostEvents.push([now, msg]);
+        if (hostEvents.length > 6) hostEvents.shift();
+        try { localStorage.setItem(hostEventsKey, JSON.stringify(hostEvents)); } catch (e) { }
+    }
+    const rendererKey = "mvs.graphics.renderer";
+    const rendererChoices = [
+        { value: "auto", label: "Auto" },
+        { value: "webgl", label: "WebGL compatibility" },
+        { value: "canvas", label: "Canvas fallback" }
+    ];
+    let activeRenderer = "auto";
+    function savedRenderer() {
+        try {
+            const v = localStorage.getItem(rendererKey);
+            return rendererChoices.find(c => c.value === v) || null;
+        } catch (e) { return null; }
+    }
+    const rendererOptions = {
+        label: () => (savedRenderer() || rendererChoices[0]).label,
+        cycle() {
+            const cur = savedRenderer() || rendererChoices[0];
+            const next = rendererChoices[(rendererChoices.indexOf(cur) + 1) % rendererChoices.length];
+            try {
+                if (next.value === "auto") localStorage.removeItem(rendererKey);
+                else localStorage.setItem(rendererKey, next.value);
+                return true;
+            } catch (e) { return false; }
+        }
+    };
+    let legacyWebView = false;
+    let lastTrapAt = 0;
+    const crashReloadKey = "mvs.crashReloads";
+    const MAX_CRASH_RELOADS = 3, CRASH_WINDOW_MS = 600000;
+    let crashReloadTimer = 0, crashGaveUp = false, overflowTimer = 0;
+    function crashReloads() {
+        try {
+            const v = JSON.parse(localStorage.getItem(crashReloadKey));
+            return v && v.page === base && Array.isArray(v.at) ? v.at.filter(t => Date.now() - t < CRASH_WINDOW_MS) : [];
+        } catch (e) { return []; }
+    }
+    function scheduleCrashReload(message, stack) {
+        if (crashReloadTimer) return true;
+        if (crashGaveUp) return false;
+        const perf = typeof window.__mvsPerfNow === "function" ? window.__mvsPerfNow() : "0|0";
+        const report = () => send({ t: "ext", n: "mvsEngineCrash", a: [perf + "\n" + String(message).replace(/\s+/g, " ").slice(0, 400) + "\n" + String(stack || "").slice(0, 6000)] });
+        const at = crashReloads();
+        const memory = " (last memory report: " + (window.__mvsMem || "none") + ")";
+        if (!legacyWebView) report();
+        if (at.length >= MAX_CRASH_RELOADS) {
+            crashGaveUp = true;
+            log("[Engine] crashed again after " + at.length + " reloads in 10 minutes; not reloading" + memory);
+            setStatus("The game keeps crashing. Close MVS and open it again.");
+            return false;
+        }
+        const cooldownMs = legacyWebView ? 45000 : 180000;
+        const wait = Math.max(legacyWebView ? 0 : 1500, at.length ? Math.min(cooldownMs, at[at.length - 1] + cooldownMs - Date.now()) : 0);
+        log("[Engine] crashed; reload scheduled in " + Math.round(wait / 1000) + " s (" + (at.length + 1) + " of " + MAX_CRASH_RELOADS + " in 10 minutes)" + memory);
+        if (wait > 5000) setStatus("The game crashed. It reloads by itself in " + Math.round(wait / 1000) + " s.");
+        crashReloadTimer = setTimeout(() => {
+            try { localStorage.setItem(crashReloadKey, JSON.stringify({ page: base, at: at.concat(Date.now()) })); } catch (e) { }
+            if (legacyWebView) report();
+            setTimeout(() => location.reload(), legacyWebView ? 4000 : 0);
+        }, wait);
+        return true;
+    }
+    function watchStackOverflow(message, stack) {
+        if (overflowTimer || crashReloadTimer || crashGaveUp || !(Number(window.__mvsFrames) >= 0)) return;
+        const frames = Number(window.__mvsFrames);
+        let still = 0;
+        overflowTimer = setInterval(() => {
+            const stopped = Number(window.__mvsFrames) === frames;
+            if (stopped && ++still < 5) return;
+            clearInterval(overflowTimer);
+            overflowTimer = 0;
+            if (!stopped) return;
+            log("[Engine] no game frame for 5 s after a stack overflow");
+            scheduleCrashReload(message, stack);
+        }, 1000);
+    }
+    function handleEnginePanic(message, stack) {
+        const text = String(message || "");
+        if (/Maximum call stack size exceeded/i.test(text)) {
+            watchStackOverflow(text, stack);
+            return false;
+        }
+        if (!/RuntimeError|panicked|unreachable/i.test(text)) return false;
+        return scheduleCrashReload(text, stack);
+    }
+    function reportWasmTrap(where, err) {
+        const msg = String((err && err.message) || err || "");
+        const isTrap = (typeof WebAssembly !== "undefined" && err instanceof WebAssembly.RuntimeError)
+            || /RuntimeError|panicked|unreachable/i.test(msg);
+        if (!isTrap) return /Maximum call stack size exceeded/i.test(msg) && handleEnginePanic(msg, err && err.stack);
+        const now = Date.now();
+        if (now - lastTrapAt < 5000) return true;
+        lastTrapAt = now;
+        const stack = err && err.stack ? String(err.stack) : "";
+        log("wasm trap (" + where + "): " + msg + (stack ? "\n" + stack.slice(0, 1500) : ""));
+        return handleEnginePanic("RuntimeError: " + msg, stack);
+    }
+    const nativeRaf = window.requestAnimationFrame && window.requestAnimationFrame.bind(window);
+    if (nativeRaf) {
+        window.requestAnimationFrame = function (cb) {
+            if (typeof cb !== "function") return nativeRaf(cb);
+            return nativeRaf(function (ts) {
+                try {
+                    return cb(ts);
+                } catch (e) {
+                    if (reportWasmTrap("raf", e)) return;
+                    throw e;
+                }
+            });
+        };
+    }
     const audioContexts = [];
     const muteReasons = new Set();
     let mutedVolume = null;
     let audioSuspended = false;
     function syncAudioSuspend(muted) {
+        for (let i = audioContexts.length - 1; i >= 0; i--) {
+            if (audioContexts[i].state === "closed") audioContexts.splice(i, 1);
+        }
         if (muted) {
             audioSuspended = true;
             for (const ctx of audioContexts) {
@@ -32,6 +162,9 @@
         const wrapped = new Proxy(Native, {
             construct(target, args, newTarget) {
                 const ctx = Reflect.construct(target, args, newTarget === wrapped ? target : newTarget);
+                for (let i = audioContexts.length - 1; i >= 0; i--) {
+                    if (audioContexts[i].state === "closed") audioContexts.splice(i, 1);
+                }
                 audioContexts.push(ctx);
                 if (muteReasons.size > 0) syncAudioSuspend(true);
                 return ctx;
@@ -49,20 +182,26 @@
         if (u.protocol !== "http:" && u.protocol !== "https:") return null;
         return base + "p/" + u.protocol.slice(0, -1) + "/" + u.host + u.pathname + u.search;
     }
+    function noteNet(promise) {
+        const mark = () => { window.__mvsNetAt = performance.now(); };
+        promise.then(mark, mark);
+        return promise;
+    }
     window.fetch = async function (input, init) {
         try {
             const asked = typeof input === "string" ? input : input instanceof URL ? String(input) : input && input.url;
             if (asked && /\/gamefiles\/maps\//.test(asked) && !window.__mvsMapAskedAt) window.__mvsMapAskedAt = performance.now();
         } catch (e) { }
         if (typeof input === "string" || input instanceof URL) {
-            return nativeFetch(proxied(String(input)) || input, init);
+            const target = proxied(String(input));
+            return target ? noteNet(nativeFetch(target, init)) : nativeFetch(input, init);
         }
         if (input instanceof Request) {
             const target = proxied(input.url);
             if (target) {
                 const opts = { method: input.method, headers: input.headers, credentials: "omit", cache: input.cache, redirect: "follow" };
                 if (input.method !== "GET" && input.method !== "HEAD") opts.body = await input.arrayBuffer();
-                return nativeFetch(target, Object.assign(opts, init || {}));
+                return noteNet(nativeFetch(target, Object.assign(opts, init || {})));
             }
         }
         return nativeFetch(input, init);
@@ -92,19 +231,29 @@
             const canvas = player && player.shadowRoot ? player.shadowRoot.querySelector("canvas") : null;
             if (!canvas) return;
             if (on) {
-                if (!gpuCanvas) gpuCanvas = [canvas.width, canvas.height];
+                if (!gpuCanvas && canvas.width > 1 && canvas.height > 1) gpuCanvas = [canvas.width, canvas.height];
                 canvas.width = 1;
                 canvas.height = 1;
             } else if (gpuCanvas) {
                 canvas.width = gpuCanvas[0];
                 canvas.height = gpuCanvas[1];
                 gpuCanvas = null;
+            } else if (canvas.width <= 1 || canvas.height <= 1) {
+                const dpr = window.devicePixelRatio || 1;
+                const w = canvas.clientWidth || (player && player.clientWidth) || 960;
+                const h = canvas.clientHeight || (player && player.clientHeight) || 550;
+                canvas.width = Math.max(1, Math.round(w * dpr));
+                canvas.height = Math.max(1, Math.round(h * dpr));
             }
         } catch (e) { log("canvas " + on + ": " + e); }
     }
-    let gpuReleaseTimer = 0;
+    const GPU_RERELEASE_MS = 30000;
+    let gpuReleaseTimer = 0, gpuReleaseAgain = 0;
     function gpuRelease(on) {
         clearTimeout(gpuReleaseTimer);
+        gpuReleaseTimer = 0;
+        clearInterval(gpuReleaseAgain);
+        gpuReleaseAgain = 0;
         let api = null;
         try { api = player && player.ruffle ? player.ruffle() : null; } catch (e) { }
         const canRelease = !!api && typeof api.releaseGpuResources === "function";
@@ -113,13 +262,40 @@
             return;
         }
         gpuReleaseTimer = setTimeout(() => {
-            if (!lowMem) return;
+            gpuReleaseTimer = 0;
+            if (!lowMem || (!appInBackground && !document.hidden)) return;
             if (canRelease) {
                 try { log("gpu release: ~" + Math.round(api.releaseGpuResources() / 1048576) + " MB"); }
                 catch (e) { log("gpu release: " + e); }
             }
             shrinkCanvas(true);
+            gpuReleaseAgain = setInterval(() => {
+                if (!lowMem || (!appInBackground && !document.hidden)) return;
+                if (canRelease) {
+                    try {
+                        const mb = Math.round(api.releaseGpuResources() / 1048576);
+                        if (mb >= 8) log("gpu release again: ~" + mb + " MB");
+                    } catch (e) { log("gpu release again: " + e); }
+                }
+                shrinkCanvas(true);
+            }, GPU_RERELEASE_MS);
         }, 1000);
+    }
+    let lowMemWanted = false;
+    function enterLowMem() {
+        if (lowMem) return;
+        lowMem = true;
+        try { forcePixelRatio(lowMemRatio); } catch (e) { log("lowmem: " + e); }
+        log("lowmem true, ratio " + window.devicePixelRatio);
+        gpuRelease(true);
+    }
+    function exitLowMem() {
+        lowMem = false;
+        shrinkCanvas(false);
+        try { setPixelRatio(gfx.dpr, governedScale()); } catch (e) { log("lowmem: " + e); }
+        gpuRelease(false);
+        if (!appInBackground && !document.hidden) redrawNudge();
+        checkCtxRestoreOnShow();
     }
     function setPixelRatio(ratio, scale) {
         if (lowMem) return;
@@ -137,26 +313,66 @@
     function applyQuality() {
         const q = governedQuality();
         if (!player) return;
-        holdGameQuality(gfx.quality || (gfx.auto && gov.level > 0) ? q : "");
-        if (!q) return;
-        try { player.ruffle().callExternalInterface("setGameObject", "stage.quality", q); } catch (e) { }
+        const restored = holdGameQuality(gfx.quality || (gfx.auto && gov.level > 0) ? q : "");
+        if (!q && !restored) return;
+        try { player.ruffle().callExternalInterface("setGameObject", "stage.quality", q || "HIGH"); } catch (e) { }
     }
-    let heldPref = null;
-    function holdGameQuality(q) {
+    function gameHold(name, prefs, key) {
+        const path = prefs + ".data." + key, store = "mvs.held." + name;
+        const game = (...a) => player.ruffle().callExternalInterface(...a);
+        const read = () => {
+            try {
+                const raw = game("getGameObject", path);
+                return raw == null || raw === "null" ? null : JSON.parse(raw);
+            } catch (e) { return null; }
+        };
+        let held = null;
         try {
-            if (q) {
-                if (heldPref === null) {
-                    let cur = null;
-                    try { cur = JSON.parse(player.ruffle().callExternalInterface("getGameObject", "userPreference.data.quality")); } catch (e) { cur = null; }
-                    if (cur !== "AUTO") return;
-                    heldPref = cur;
-                }
-                player.ruffle().callExternalInterface("setGameObject", "userPreference.data.quality", ["LOW", "MEDIUM", "HIGH"].indexOf(q) >= 0 ? q : "HIGH");
-            } else if (heldPref !== null) {
-                player.ruffle().callExternalInterface("setGameObject", "userPreference.data.quality", heldPref);
-                heldPref = null;
-            }
+            const v = JSON.parse(localStorage.getItem(store));
+            if (v && typeof v.own === "string" && typeof v.as === "string") held = v;
         } catch (e) { }
+        const forget = () => {
+            held = null;
+            try { localStorage.removeItem(store); } catch (e) { }
+        };
+        return {
+            forget,
+            own() {
+                const now = read();
+                return held && now === held.as ? held.own : now;
+            },
+            hold(own, as) {
+                if (own === as) { forget(); return; }
+                held = { own, as };
+                try { localStorage.setItem(store, JSON.stringify(held)); } catch (e) { }
+                game("setGameObject", path, as);
+            },
+            release() {
+                if (!held) return false;
+                try {
+                    const { own, as } = held, now = read();
+                    if (now === null) return false;
+                    if (now === as) {
+                        game("setGameObject", path, own);
+                        if (read() !== own) return false;
+                        game("callGameFunction", prefs + ".flush");
+                        log("[Graphics] restored saved original: " + name + " " + as + " -> " + own);
+                    }
+                    forget();
+                    return now === as;
+                } catch (e) { return false; }
+            }
+        };
+    }
+    const qualityHold = gameHold("quality", "userPreference", "quality");
+    function holdGameQuality(q) {
+        if (!q) return qualityHold.release();
+        try {
+            const own = qualityHold.own();
+            if (own === "AUTO") qualityHold.hold(own, ["LOW", "MEDIUM", "HIGH"].indexOf(q) >= 0 ? q : "HIGH");
+            else if (own !== null) qualityHold.forget();
+        } catch (e) { }
+        return false;
     }
     window.addEventListener("pagehide", () => holdGameQuality(""));
     function mvsOptStored(key) {
@@ -165,7 +381,10 @@
     window.__mvsOpts = {
         mvsImproveFps: mvsOptStored("mvsImproveFps"), mvsLongDash: mvsOptStored("mvsLongDash"),
         mvsBigUi: mvsOptStored("mvsBigUi"), mvsSidebar: mvsOptStored("mvsSidebar"),
-        mvsSwipe: mvsOptStored("mvsSwipe"), mvsAuras: mvsOptStored("mvsAuras"), mvsDrops: mvsOptStored("mvsDrops")
+        mvsSwipe: mvsOptStored("mvsSwipe"), mvsAuras: mvsOptStored("mvsAuras"), mvsDrops: mvsOptStored("mvsDrops"),
+        mvsChatUi: mvsOptStored("mvsChatUi"), mvsBagUi: mvsOptStored("mvsBagUi"), mvsQuestUi: mvsOptStored("mvsQuestUi"),
+        mvsOptRows: mvsOptStored("mvsOptRows"),
+        mvsIcons: (function () { try { return localStorage.getItem("mvs.opt.mvsIcons") === "on"; } catch (e) { return false; } })()
     };
     window.__mvsSwipeScroll = window.__mvsOpts.mvsSwipe;
     function onMvsOption(key, value) {
@@ -178,6 +397,7 @@
             window.__mvsFreezeOrphans = on;
             setTimeout(() => {
                 try {
+                    if (!on) gov.beforeHeat = 0;
                     if (!on && gov.level !== 0) setLevel(0, "Improve FPS off");
                     applySmooth();
                 } catch (e) { log("option: " + e); }
@@ -197,7 +417,7 @@
     ];
     window.__mvsFreezeOrphans = window.__mvsOpts.mvsImproveFps;
     const gov = {
-        level: 0, floor: 0, low: 0, good: 0, settle: 0, gameRate: 30, rateAt: 0,
+        level: 0, floor: 0, beforeHeat: 0, hotAt: 0, low: 0, good: 0, settle: 0, gameRate: 30, targetRate: 0, rateAt: 0,
         upWait: 30, failedUpAt: 0, heat: "ok", lastFps: 0, gameQuality: "",
         trial: null, gpuBlockUntil: 0, recent: [],
         throttled: false, smoothPoor: 0, smoothPausedUntil: 0, powerSave: false
@@ -235,31 +455,34 @@
     function applySmooth() {
         window.__mvsInterp = governedSmooth();
     }
-    let heldCrowd = null;
+    const crowdHold = gameHold("crowd", "litePreference", "sCrowd");
     function governedCrowd() {
         return !!(gfx.auto && govLevels[gov.level] && govLevels[gov.level].crowd);
-    }
-    function readCrowd() {
-        try {
-            const raw = player.ruffle().callExternalInterface("getGameObject", "litePreference.data.sCrowd");
-            return raw == null || raw === "null" ? null : JSON.parse(raw);
-        } catch (e) { return null; }
     }
     function applyCrowd() {
         try {
             if (!player) return;
             if (governedCrowd()) {
-                if (heldCrowd === null) heldCrowd = readCrowd() || "auto";
-                player.ruffle().callExternalInterface("setGameObject", "litePreference.data.sCrowd", "on");
-            } else if (heldCrowd !== null) {
-                player.ruffle().callExternalInterface("setGameObject", "litePreference.data.sCrowd", heldCrowd);
-                heldCrowd = null;
-            }
+                const own = crowdHold.own();
+                if (own !== null) crowdHold.hold(own, "on");
+            } else crowdHold.release();
         } catch (e) { }
     }
     function defaultCrowd() {
         try {
-            if (player && readCrowd() === null) player.ruffle().callExternalInterface("setGameObject", "litePreference.data.sCrowd", "auto");
+            if (player && crowdHold.own() === null) player.ruffle().callExternalInterface("setGameObject", "litePreference.data.sCrowd", "auto");
+        } catch (e) { }
+    }
+    function migrateCrowd() {
+        try {
+            if (!player || localStorage.getItem("mvs.migr.crowd241")) return;
+            const now = crowdHold.own();
+            if (now === null) return;
+            if (now === "on" && gfx.auto && window.__mvsOpts.mvsImproveFps && !localStorage.getItem("mvs.held.crowd")) {
+                crowdHold.hold("auto", "on");
+                log("[Graphics] one-time crowd mode reset");
+            }
+            localStorage.setItem("mvs.migr.crowd241", "1");
         } catch (e) { }
     }
     window.addEventListener("pagehide", () => { gov.level = 0; applyCrowd(); });
@@ -307,16 +530,24 @@
         return r.length ? r.reduce((a, b) => a + b, 0) / r.length : gov.lastFps;
     }
     function readGameRate() {
+        if (gov.targetRate > 0) return;
         try {
             const v = Number(JSON.parse(player.ruffle().callExternalInterface("getGameObject", "stage.frameRate")));
-            if (v >= 10 && v <= 120) gov.gameRate = v;
+            if (v >= 24 && v <= 120) gov.gameRate = v;
         } catch (e) { }
+    }
+    function ownGameRate() {
+        try {
+            const v = Number(JSON.parse(player.ruffle().callExternalInterface("getGameObject", "litePreference.data.nMaxFPS")));
+            if (v === 30 || v === 48 || v === 60) gov.gameRate = v;
+        } catch (e) { }
+        return gov.gameRate >= 24 ? gov.gameRate : 30;
     }
     function governorTick(fps) {
         gov.lastFps = fps;
         if (!gfx.auto || !player || document.hidden || window.__mvsNoDraw || player.style.visibility === "hidden") return;
         if (!window.__mvsOpts.mvsImproveFps) return;
-        if (!gov.rateAt || fps > gov.gameRate + 5 || Date.now() - gov.rateAt > 60000) { gov.rateAt = Date.now(); readGameRate(); }
+        if (gov.targetRate === 0 && (!gov.rateAt || fps > gov.gameRate + 5 || Date.now() - gov.rateAt > 60000)) { gov.rateAt = Date.now(); readGameRate(); }
         if (gov.settle > 0) { gov.settle--; return; }
         gov.recent.push(fps);
         if (gov.recent.length > 4) gov.recent.shift();
@@ -332,11 +563,11 @@
                 }
             }
         }
-        const want = Math.min(gov.gameRate, 30);
+        const want = gov.targetRate > 0 ? Math.min(gov.targetRate, 60) : Math.min(gov.gameRate, 30);
         if (fps < want * 0.85) {
             gov.good = 0;
             if (++gov.low >= 3) {
-                if (Date.now() - gov.failedUpAt < 20000) gov.upWait = Math.min(gov.upWait * 2, 600);
+                if (Date.now() - gov.failedUpAt < 20000) gov.upWait = Math.min(gov.upWait * 2, 120);
                 const from = gov.level;
                 if (isGpuStep(from + 1) && Date.now() < gov.gpuBlockUntil) { gov.low = 0; return; }
                 const before = recentFps();
@@ -345,7 +576,7 @@
             }
         } else {
             gov.low = 0;
-            if (fps >= want * 0.95 && gov.level > gov.floor && ++gov.good >= gov.upWait) setLevel(gov.level - 1, "room to spare");
+            if (fps >= want * 0.9 && gov.level > gov.floor && ++gov.good >= gov.upWait) setLevel(gov.level - 1, "room to spare");
         }
     }
     let lastThermal = null;
@@ -353,7 +584,9 @@
         lastThermal = msg;
         const status = Number(msg.status), headroom = Number(msg.headroom), battery = Number(msg.battery);
         const was = gov.heat;
-        const hot = status >= 3 || battery >= 47 || (was === "hot" && battery >= 45);
+        const hotNow = status >= 3 || battery >= 47;
+        if (hotNow) gov.hotAt = Date.now();
+        const hot = hotNow || (was === "hot" && (battery >= 45 || Date.now() - gov.hotAt < 60000));
         const warm = status >= 2 || battery >= 45 || (was !== "ok" && battery >= 43.5);
         const heat = hot ? "hot" : warm ? "warm" : "ok";
         if (heat !== gov.heat) log("thermal: " + heat + " (status " + status + ", headroom " + headroom + ", battery " + battery + " C)");
@@ -366,16 +599,20 @@
                 applySmooth();
             }
         }
-        gov.floor = gfx.auto && heat === "hot" ? 5 : 0;
+        const floor = gfx.auto && heat === "hot" ? 5 : 0, cooled = floor === 0 && gov.floor > 0;
+        if (floor > 0 && gov.floor === 0) gov.beforeHeat = gov.level;
+        gov.floor = floor;
         if (gov.floor > 0) gov.trial = null;
         if (gov.level < gov.floor) setLevel(gov.floor, "phone " + heat);
+        else if (cooled && gov.level > gov.beforeHeat) setLevel(gov.beforeHeat, "phone cooled");
         if (window.MvsOverlays && window.MvsOverlays.heat)
             window.MvsOverlays.heat(gfx.heat ? { heat, battery, status, headroom, lowered: gfx.auto && gov.floor > 0 } : { heat: "ok" });
     }
     function setTargetFps(fps) {
         fps = Math.max(0, Math.round(Number(fps) || 0));
+        if (fps > 0 && gov.targetRate === 0 && player) readGameRate();
         gov.targetRate = fps;
-        const rate = fps > 0 ? fps : (gov.gameRate >= 10 ? gov.gameRate : 30);
+        const rate = fps > 0 ? fps : ownGameRate();
         if (player) {
             try {
                 player.ruffle().callExternalInterface("setGameObject", "stage.frameRate", rate);
@@ -383,12 +620,12 @@
                 log("setTargetFps: " + e);
             }
         }
-        if (fps > 0 && fps <= 30) {
+        if (fps > 0) {
             window.__mvsInterp = 0;
         } else {
             applySmooth();
         }
-        log("frame pacing: target set to " + (fps > 0 ? fps + " fps" : "unlimited"));
+        log("frame pacing: target set to " + (fps > 0 ? fps + " fps" : "unlimited (game rate " + rate + ")"));
     }
     let fpsHooked = false, drawCalls = 0, framesDrawn = 0, fpsEl = null, fpsInterval = 0;
     function hookDraws() {
@@ -402,16 +639,41 @@
             }
         }
     }
+    let rafActive = false;
+    let rafTickFn = null;
+    function ensureRaf() {
+        if (rafActive || !rafTickFn || appInBackground || document.hidden) return;
+        rafActive = true;
+        requestAnimationFrame(rafTickFn);
+    }
     function startFrameCounter() {
         if (fpsInterval) return;
         if (!(Number(window.__mvsFrames) >= 0)) hookDraws();
-        const tick = () => {
+        rafTickFn = () => {
+            if (appInBackground || document.hidden) {
+                rafActive = false;
+                return;
+            }
             if (drawCalls > 0) { framesDrawn++; drawCalls = 0; }
-            requestAnimationFrame(tick);
+            window.__mvsBeat = ((window.__mvsBeat | 0) + 1) % 1000000000;
+            requestAnimationFrame(rafTickFn);
         };
-        requestAnimationFrame(tick);
-        let lastGameFrames = -1, lastDrawn = -1;
+        ensureRaf();
+        let lastGameFrames = -1, lastDrawn = -1, fpsDriftTick = 0, lastTickAt = 0;
         fpsInterval = setInterval(() => {
+            const nowAt = performance.now();
+            const span = lastTickAt > 0 ? nowAt - lastTickAt : 1000;
+            lastTickAt = nowAt;
+            const perSec = n => span > 200 && span < 5000 ? Math.round(n * 1000 / span) : n;
+            if (appInBackground || document.hidden) {
+                window.__mvsZero = 0;
+                framesDrawn = 0;
+                const totalBg = Number(window.__mvsFrames);
+                if (totalBg >= 0) lastGameFrames = totalBg;
+                const picBg = Number(window.__mvsDrawn);
+                if (picBg >= 0) lastDrawn = picBg;
+                return;
+            }
             let drawn = framesDrawn;
             framesDrawn = 0;
             const pictures = Number(window.__mvsDrawn);
@@ -420,13 +682,30 @@
                 lastDrawn = pictures;
             }
             const total = Number(window.__mvsFrames);
-            const fps = total >= 0 && lastGameFrames >= 0 ? total - lastGameFrames : drawn;
+            drawn = perSec(drawn);
+            const fps = total >= 0 && lastGameFrames >= 0 ? perSec(total - lastGameFrames) : drawn;
             if (total >= 0) lastGameFrames = total;
+            if (fps > 0) { window.__mvsEverDrew = 1; window.__mvsZero = 0; }
+            else if (!document.hidden && !window.__mvsNoDraw && !appInBackground && !window.__mvsMapAskedAt) window.__mvsZero = (window.__mvsZero | 0) + 1;
+            else window.__mvsZero = 0;
             if (fpsEl && !window.__mvsNoDraw) {
                 fpsEl.textContent = fps + " fps" + (gfx.dev
                     ? (governedSmooth() && drawn > fps ? " \u00B7 " + drawn + " drawn" : "") + (gfx.auto && gov.level > 0 ? " \u2193" + gov.level : "")
                     : "");
-                fpsEl.style.color = fps >= gov.gameRate * 0.95 ? "#7CFC7C" : fps >= gov.gameRate * 0.7 ? "#FFD34D" : "#FF6B6B";
+                const refRate = gov.targetRate > 0 ? gov.targetRate : gov.gameRate;
+                fpsEl.style.color = fps >= refRate * 0.95 ? "#7CFC7C" : fps >= refRate * 0.7 ? "#FFD34D" : "#FF6B6B";
+            }
+            if (gov.targetRate > 0 && player && !document.hidden && !window.__mvsNoDraw && ++fpsDriftTick >= 10) {
+                fpsDriftTick = 0;
+                try {
+                    const cur = Number(JSON.parse(player.ruffle().callExternalInterface("getGameObject", "stage.frameRate")));
+                    if (cur > 0 && Math.abs(cur - gov.targetRate) >= 1) {
+                        player.ruffle().callExternalInterface("setGameObject", "stage.frameRate", gov.targetRate);
+                    }
+                } catch (e) { }
+            }
+            if (fps > 0 && !document.hidden && !window.__mvsNoDraw && !appInBackground && !window.__mvsMapAskedAt) {
+                send({ t: "ext", n: "mvsFps", a: [String(fps)] });
             }
             try { governorTick(fps); } catch (e) { log("governor: " + e); }
             try { perfTick(fps); } catch (e) { }
@@ -476,7 +755,33 @@
         applySmooth();
         if (player) player.style.filter = colourFilters[gfx.filter] || "";
         applyQuality();
+        applyCrowd();
         setFpsMeter(!!gfx.fps);
+    }
+    let resetPending = false;
+    function resetGraphics() {
+        try { localStorage.removeItem(rendererKey); } catch (e) { }
+        Object.assign(gov, { level: 0, floor: 0, beforeHeat: 0, low: 0, good: 0, upWait: 30, gpuBlockUntil: 0, trial: null, gameQuality: "" });
+        resetPending = true;
+        try {
+            const game = (...a) => player.ruffle().callExternalInterface(...a);
+            game("setGameObject", "litePreference.data.sCrowd", "auto");
+            game("setGameObject", "userPreference.data.quality", "AUTO");
+            crowdHold.forget();
+            qualityHold.forget();
+            if (crowdHold.own() === "auto" && qualityHold.own() === "AUTO") {
+                game("setGameObject", "stage.quality", "HIGH");
+                game("callGameFunction", "litePreference.flush");
+                game("callGameFunction", "userPreference.flush");
+                resetPending = false;
+            }
+        } catch (e) { }
+        if (resetPending) { log("[Graphics] reset waits for the game to load"); return; }
+        log("[Graphics] reset: crowd auto, quality AUTO, renderer default (was " + activeRenderer + ")");
+        if (activeRenderer === "canvas") {
+            log("[Graphics] reloading the game to leave the Canvas renderer");
+            setTimeout(() => location.reload(), 500);
+        }
     }
     function setGraphics(msg) {
         gfx = {
@@ -511,8 +816,12 @@
         if (name === "loaded") {
             if (!perf.loaded) send({ t: "ext", n: "mvsGameLoad", a: [Math.round(performance.now())] });
             perf.loaded = true;
+            if (!window.__mvsGameLoaded) {
+                window.__mvsGameLoaded = true;
+                try { window.dispatchEvent(new Event("mvsgameloaded")); } catch (e) { log("gameloaded event: " + e); }
+            }
         }
-        if (name === "loaded") { setStatus(""); clearLoadError(); setTimeout(applyQuality, 0); setTimeout(applyTouchUi, 0); setTimeout(defaultCrowd, 0); setTimeout(defaultUntargetSelf, 0); }
+        if (name === "loaded") { setStatus(""); clearLoadError(); setTimeout(() => { if (resetPending) resetGraphics(); }, 0); setTimeout(applyQuality, 0); setTimeout(applyTouchUi, 0); setTimeout(defaultCrowd, 0); setTimeout(migrateCrowd, 0); setTimeout(applyCrowd, 0); setTimeout(defaultUntargetSelf, 0); }
         if (name === "mvsMenu") { try { window.MvsOverlays.menu(args); } catch (e) { log("menu: " + e); } }
         if (name === "mvsDrops") { try { window.MvsOverlays.dropsList(args); } catch (e) { log("drops: " + e); } }
         if (name === "mvsOption") {
@@ -532,14 +841,18 @@
         "not-a-game": "Network login or blocked response",
         "certificate-date": "Check device clock & date",
         "certificate": "Secure connection error",
-        "status": "Game server unavailable"
+        "status": "Game server unavailable",
+        "slow": "Still loading"
     };
     let loadErrEl = null;
+    let loadErrKind = "";
     function clearLoadError() {
         if (loadErrEl) loadErrEl.style.display = "none";
+        loadErrKind = "";
     }
     function showLoadError(kind, detail) {
-        if (perf.loaded) return;
+        if (perf.loaded && kind !== "slow") return;
+        loadErrKind = kind;
         if (!loadErrEl) {
             loadErrEl = document.createElement("div");
             loadErrEl.id = "mvs-load-error";
@@ -551,13 +864,44 @@
                 + "<button id='mvs-le-retry' style='background:#8B6914;border:1px solid #C89B3C;color:#FFF8E7;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:600;'>Retry</button>"
                 + "</div>";
             document.body.appendChild(loadErrEl);
-            loadErrEl.querySelector("#mvs-le-dismiss").addEventListener("click", clearLoadError);
+            loadErrEl.querySelector("#mvs-le-dismiss").addEventListener("click", () => {
+                if (loadErrKind === "slow") slowDismissedFor = slowSince();
+                clearLoadError();
+            });
             loadErrEl.querySelector("#mvs-le-retry").addEventListener("click", () => { clearLoadError(); location.reload(); });
         }
         loadErrEl.querySelector("#mvs-le-title").textContent = loadErrorTitles[kind] || "Could not load game";
         loadErrEl.querySelector("#mvs-le-detail").textContent = detail || "Check your connection and try again.";
         loadErrEl.style.display = "block";
     }
+    const SLOW_LOAD_MS = 25000;
+    let slowDismissedFor = -1;
+    function slowSince() {
+        if (!perf.loaded) return 0;
+        const asked = window.__mvsMapAskedAt;
+        if (!asked || !player) return -1;
+        try {
+            if (String(player.ruffle().callExternalInterface("getGameObject", "world.mapLoadInProgress")) !== "true") return -1;
+        } catch (e) { return -1; }
+        return asked;
+    }
+    setInterval(() => {
+        if (perf.loaded && !window.__mvsMapAskedAt && loadErrKind !== "slow") return;
+        const since = slowSince();
+        if (since < 0) {
+            if (loadErrKind === "slow") clearLoadError();
+            slowDismissedFor = -1;
+            return;
+        }
+        if (loadErrKind && loadErrKind !== "slow") return;
+        if (document.hidden || appInBackground || since === slowDismissedFor) return;
+        const now = performance.now();
+        if (now - Math.max(since, window.__mvsNetAt || 0) < SLOW_LOAD_MS) return;
+        if (loadErrKind !== "slow") {
+            log("slow load: no answer from the game servers for " + Math.round((now - Math.max(since, window.__mvsNetAt || 0)) / 1000) + " s");
+            showLoadError("slow", "This can take a while on a slow connection.");
+        }
+    }, 1000);
     const downKeys = new Map();
     let syntheticRelease = false;
     window.addEventListener("keydown", e => {
@@ -597,6 +941,28 @@
         }));
     }
     let ctxLostTimer = 0;
+    let ctxLostWhileHidden = false;
+    function scheduleCtxReload(delayMs) {
+        clearTimeout(ctxLostTimer);
+        ctxLostTimer = setTimeout(() => {
+            if (document.hidden || appInBackground || lowMem || window.__mvsNoDraw) {
+                ctxLostWhileHidden = true;
+                return;
+            }
+            if (!ctxLostWhileHidden) return;
+            let last = 0;
+            try { last = Number(sessionStorage.getItem("mvsCtxReload")) || 0; } catch (err) { }
+            if (Date.now() - last > 60000) {
+                try { sessionStorage.setItem("mvsCtxReload", String(Date.now())); } catch (err) { }
+                log("webgl context did not restore in time; reloading");
+                location.reload();
+            }
+        }, delayMs);
+    }
+    function checkCtxRestoreOnShow() {
+        if (!ctxLostWhileHidden || document.hidden || appInBackground || lowMem || window.__mvsNoDraw) return;
+        scheduleCtxReload(5000);
+    }
     function attachCanvasWatch(p) {
         let tries = 0;
         const probe = () => {
@@ -609,22 +975,18 @@
             c.__mvsCtxWatched = true;
             c.addEventListener("webglcontextlost", e => {
                 e.preventDefault();
-                setStatus("Restoring graphics...");
-                log("webgl context lost");
                 clearTimeout(ctxLostTimer);
-                ctxLostTimer = setTimeout(() => {
-                    let last = 0;
-                    try { last = Number(sessionStorage.getItem("mvsCtxReload")) || 0; } catch (err) { }
-                    if (Date.now() - last > 60000) {
-                        try { sessionStorage.setItem("mvsCtxReload", String(Date.now())); } catch (err) { }
-                        log("webgl context did not restore in time; reloading");
-                        location.reload();
-                    }
-                }, 4000);
+                ctxLostTimer = 0;
+                ctxLostWhileHidden = true;
+                log("webgl context lost" + (document.hidden || appInBackground || lowMem || window.__mvsNoDraw ? " (hidden)" : ""));
+                if (document.hidden || appInBackground || lowMem || window.__mvsNoDraw) return;
+                setStatus("Restoring graphics...");
+                scheduleCtxReload(4000);
             }, false);
             c.addEventListener("webglcontextrestored", () => {
                 clearTimeout(ctxLostTimer);
                 ctxLostTimer = 0;
+                ctxLostWhileHidden = false;
                 setStatus("");
                 log("webgl context restored");
                 redrawNudge();
@@ -718,6 +1080,7 @@
         }, 0);
     }
     window.__skuaKeyboard = {
+        dismiss() { if (keyboardWanted || (kbBarEl && kbBarEl.style.display !== "none")) hideKeyboardNow(); },
         openVirtualKeyboard(p) {
             try {
                 if (loginLocked) return;
@@ -783,25 +1146,28 @@
         if (shown && get("world.rootClass.ui.mcPortraitTarget.strName.text") === shown.toUpperCase())
             set("world.rootClass.ui.mcPortraitTarget.strName.text", name.toUpperCase());
     }
+    function beatStreamer() {
+        const r = player && player.ruffle();
+        if (!r) return;
+        try {
+            r.callExternalInterface("setGameObject", "litePreference.data.mvsStreamer",
+                streamer ? streamer.name + "\t" + streamer.guild + "\t" + Date.now() : "");
+        } catch (e) { }
+    }
     function setStreamer(msg) {
         const next = msg.on ? { name: String(msg.name), guild: String(msg.guild) } : null;
         if (JSON.stringify(next) === JSON.stringify(streamer)) return;
         streamer = next;
+        window.__mvsStreamerOn = !!streamer;
         clearInterval(streamerTimer);
         streamerTimer = 0;
-        const beat = () => {
-            const r = player && player.ruffle();
-            if (!r) return;
-            r.callExternalInterface("setGameObject", "litePreference.data.mvsStreamer",
-                streamer ? streamer.name + "	" + streamer.guild + "	" + Date.now() : "");
-        };
         try {
             if (streamer) {
                 streamerShown = streamer.name;
-                beat();
-                streamerTimer = setInterval(() => { try { beat(); } catch (e) { } }, 1000);
+                beatStreamer();
+                streamerTimer = setInterval(() => { try { beatStreamer(); } catch (e) { } }, 1000);
             } else {
-                beat();
+                beatStreamer();
                 applyStreamer(false);
                 setTimeout(() => { try { if (!streamer) applyStreamer(false); } catch (e) { } }, 80);
             }
@@ -853,6 +1219,7 @@
                     const v = player.ruffle().callExternalInterface(msg.f, ...(msg.a || []));
                     reply = { t: "ret", id: msg.id, v: v === undefined ? null : v };
                 } catch (e) {
+                    reportWasmTrap("ext:" + (msg.f || "call"), e);
                     reply = { t: "ret", id: msg.id, e: String((e && e.message) || e) };
                 }
                 send(reply);
@@ -868,11 +1235,13 @@
                             const v = r.callExternalInterface(c.f, ...(c.a || []));
                             return { v: v === undefined ? null : v };
                         } catch (e) {
+                            reportWasmTrap("ext:" + (c.f || "batch"), e);
                             return { e: String((e && e.message) || e) };
                         }
                     });
                     reply = { t: "ret", id: msg.id, v: out };
                 } catch (e) {
+                    reportWasmTrap("ext:" + (msg.f || "call"), e);
                     reply = { t: "ret", id: msg.id, e: String((e && e.message) || e) };
                 }
                 send(reply);
@@ -884,24 +1253,42 @@
                 break;
             case "background":
                 appInBackground = !!msg.v;
-                if (appInBackground) releaseAllKeys();
+                if (appInBackground) {
+                    releaseAllKeys();
+                    try { if (window.MvsGamepad) window.MvsGamepad.release(); } catch (e) { }
+                }
                 window.__mvsUpdateNoDraw();
                 setMuted("app", appInBackground);
                 if (!!window.__mvsBackground !== appInBackground) {
                     window.__mvsBackground = appInBackground;
                     try { document.dispatchEvent(new Event("visibilitychange")); } catch (e) { log("background: " + e); }
                 }
+                if (appInBackground) {
+                    if (lowMemWanted) { lowMemWanted = false; enterLowMem(); }
+                    try { if (window.MvsOverlays && window.MvsOverlays.trimCache) window.MvsOverlays.trimCache(10); } catch (e) { }
+                    try { if (window.MvsAuras && window.MvsAuras.trimCache) window.MvsAuras.trimCache(false); } catch (e) { }
+                } else {
+                    lowMemWanted = false;
+                    if (lowMem || gpuCanvas) exitLowMem();
+                    else checkCtxRestoreOnShow();
+                    ensureRaf();
+                }
                 break;
             case "lowmem":
-                if (lowMem === !!msg.v) break;
-                lowMem = !!msg.v;
-                if (!lowMem) shrinkCanvas(false);
-                try {
-                    if (lowMem) forcePixelRatio(lowMemRatio);
-                    else setPixelRatio(gfx.dpr, governedScale());
-                } catch (e) { log("lowmem: " + e); }
-                log("lowmem " + lowMem + ", ratio " + window.devicePixelRatio);
-                gpuRelease(lowMem);
+                if (msg.v && !appInBackground && !document.hidden) {
+                    lowMemWanted = true;
+                    log("lowmem held (page not told it is in the background yet)");
+                    break;
+                }
+                lowMemWanted = false;
+                if (!msg.v) {
+                    if (lowMem || gpuCanvas) {
+                        exitLowMem();
+                        log("lowmem false, ratio " + window.devicePixelRatio);
+                    }
+                    break;
+                }
+                enterLowMem();
                 break;
             case "reload":
                 clearLoadError();
@@ -918,6 +1305,10 @@
                 break;
             case "releaseKeys":
                 releaseAllKeys();
+                try { if (window.MvsGamepad) window.MvsGamepad.release(); } catch (e) { }
+                break;
+            case "gamepad":
+                try { if (window.MvsGamepad) window.MvsGamepad.handle(msg); } catch (e) { log("gamepad: " + e); }
                 break;
             case "redraw":
                 redrawNudge();
@@ -946,11 +1337,26 @@
             case "gameopts":
                 try { window.__gameOpts.toggle(); } catch (e) { log("gameopts: " + e); }
                 break;
+            case "loadouts":
+                try { window.__mvsLoadouts.update(msg); } catch (e) { log("loadouts: " + e); }
+                break;
+            case "loadoutItems":
+                try { window.__mvsLoadouts.items(msg); } catch (e) { log("loadouts: " + e); }
+                break;
+            case "keyboardGone":
+                if (keyboardWanted) hideKeyboardNow();
+                break;
+            case "loadoutsPanel":
+                try { window.__mvsLoadouts.toggle(); } catch (e) { log("loadouts: " + e); }
+                break;
             case "quality":
                 try { player.ruffle().config = Object.assign({}, player.ruffle().config, { quality: msg.v }); } catch (e) { log(e); }
                 break;
             case "visible":
-                if (!msg.v) releaseAllKeys();
+                if (!msg.v) {
+                    releaseAllKeys();
+                    try { if (window.MvsGamepad) window.MvsGamepad.release(); } catch (e) { }
+                }
                 document.getElementById("player").style.visibility = msg.v ? "visible" : "hidden";
                 break;
             case "streamer":
@@ -958,6 +1364,9 @@
                 break;
             case "graphics":
                 setGraphics(msg);
+                break;
+            case "resetGraphics":
+                resetGraphics();
                 break;
             case "drops":
                 try { window.MvsOverlays.toggleDrops(); } catch (e) { log("drops: " + e); }
@@ -980,7 +1389,18 @@
         }
     }
     function connect() {
-        socket = new WebSocket(base.replace(/^http/, "ws") + "ws/ctl");
+        if (typeof WebSocket !== "function") {
+            recordHostEvent("This WebView could not open the MVS control connection.");
+            setStatus("This WebView does not support WebSockets.");
+            return;
+        }
+        try {
+            socket = new WebSocket(base.replace(/^http/, "ws") + "ws/ctl");
+        } catch (err) {
+            recordHostEvent("MVS control connection could not open. Retrying.");
+            setTimeout(connect, 1000);
+            return;
+        }
         socket.onopen = () => {
             const pending = backlog;
             backlog = [];
@@ -1000,6 +1420,7 @@
         } catch (e) {
             log("config load failed: " + e);
         }
+        legacyWebView = !!cfg.legacyWebView;
         touchRowH = Number(cfg.touchRowH) || 0;
         const consts = {};
         if (window.__mvsOpts.mvsLongDash) consts["MoveInput.DASH_PX"] = 540;
@@ -1014,18 +1435,6 @@
         window.__mvsStrongDicts = !kept("dicts");
         window.__mvsStrongHandlers = !kept("handlers");
         log("engine memory features kept on: " + (["libs", "dicts", "handlers"].filter(kept).join(", ") || "none (stock Ruffle)"));
-        function handleEnginePanic(message, stack) {
-            if (/RuntimeError|panicked/.test(String(message))) {
-                let last = 0;
-                try { last = Number(sessionStorage.getItem("mvsCrashReload")) || 0; } catch (err) { }
-                if (Date.now() - last > 180000) {
-                    try { sessionStorage.setItem("mvsCrashReload", String(Date.now())); } catch (err) { }
-                    log("game engine crashed (last memory report: " + (window.__mvsMem || "none") + "); reloading the game");
-                    send({ t: "ext", n: "mvsEngineCrash", a: [window.__mvsPerfNow() + "\n" + String(message).replace(/\s+/g, " ").slice(0, 400) + "\n" + String(stack || "").slice(0, 6000)] });
-                    setTimeout(() => location.reload(), 1500);
-                }
-            }
-        }
         window.addEventListener("error", e => {
             log("page error: " + e.message);
             handleEnginePanic(e.message, e.error && e.error.stack);
@@ -1040,6 +1449,11 @@
         document.addEventListener("visibilitychange", () => {
             setMuted("page", document.hidden);
             if (document.hidden) releaseAllKeys();
+            else {
+                checkCtxRestoreOnShow();
+                ensureRaf();
+                if (streamer) beatStreamer();
+            }
         });
         screenRatioCap = cfg.maxPixelRatio > 0 ? cfg.maxPixelRatio : 0;
         if (cfg.maxPixelRatio > 0 && window.devicePixelRatio > cfg.maxPixelRatio) {
@@ -1071,11 +1485,19 @@
             socketProxy: cfg.socketProxy || []
         };
         if (cfg.frameRate > 0) options.frameRate = cfg.frameRate;
-        if (cfg.preferredRenderer) options.preferredRenderer = cfg.preferredRenderer;
+        const chosenRenderer = savedRenderer();
+        const renderer = chosenRenderer && chosenRenderer.value !== "auto" ? chosenRenderer.value : cfg.preferredRenderer;
+        if (renderer) options.preferredRenderer = renderer;
+        if (cfg.legacyWebView && cfg.canvasFallback) {
+            options.preferredRenderer = "canvas";
+            log("[Graphics] old WebView: using Canvas for this load after an engine failure");
+        }
+        activeRenderer = options.preferredRenderer || "auto";
         try {
             attachCanvasWatch(player);
             await player.ruffle().load(options);
             if (gov.targetRate > 0) setTargetFps(gov.targetRate);
+            if (streamer) beatStreamer();
             attachCanvasWatch(player);
         } catch (e) {
             log("start failed: " + e);
@@ -1158,5 +1580,14 @@
             log("load failed: " + e);
         }
     }
-    window.SkuaBridge = { boot, log };
+    window.SkuaBridge = {
+        boot,
+        log,
+        rendererOptions,
+        addonUnavailable: function (name) {
+            if (["overlays.js", "touchscroll.js", "chatscroll.js", "auraoverlay.js", "gameopts.js", "quick.js", "loadouts.js", "icons.js"].includes(name)) {
+                recordHostEvent("MVS add-on could not load: " + name);
+            }
+        }
+    };
 })();

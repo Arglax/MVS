@@ -46,10 +46,35 @@ private double _keyboardHeight;
 private bool? _landscape;
 private double _lastFitW;
 private double _lastFitH;
+private void ShowPadHints()
+{
+if (!Input.PadMenuNav.HintsVisible)
+{
+PadHints.IsVisible = false;
+return;
+}
+Input.ControllerKind kind = Input.GamepadService.Instance.GlyphKind;
+WrapPanel row = new() { Orientation = Avalonia.Layout.Orientation.Horizontal };
+void Add(string label, bool allArms, params Input.GamepadInputCode[] codes)
+{
+StackPanel item = new() { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 1, 14, 1) };
+foreach (Input.GamepadInputCode code in codes)
+item.Children.Add(new Controls.PadGlyph { Input = code, Kind = kind, Size = 18, AllArms = allArms, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+item.Children.Add(new TextBlock { Text = label, FontSize = 11, Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#B9A77A")), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+row.Children.Add(item);
+}
+Add("Move", true, Input.GamepadInputCode.DpadUp);
+Add("Select", false, Input.GamepadInputCode.ButtonA);
+Add("Back", false, Input.GamepadInputCode.ButtonB);
+Add("Scroll", false, Input.GamepadInputCode.ButtonL1, Input.GamepadInputCode.ButtonR1);
+PadHints.Child = row;
+PadHints.IsVisible = true;
+}
 public MobileShellView()
 {
 InitializeComponent();
 Instance = this;
+Input.PadMenuNav.HintsChanged += ShowPadHints;
 Root.SizeChanged += (_, _) =>
 {
 UpdateLayoutMode();
@@ -116,7 +141,12 @@ base.OnDetachedFromVisualTree(e);
 }
 private void OnSafeAreaChanged(object? sender, SafeAreaChangedArgs e)
 {
-_safeArea = e.SafeAreaPadding;
+Thickness next = e.SafeAreaPadding;
+if (_landscape == true && _topLevel?.InsetsManager?.IsSystemBarVisible == false)
+next = new Thickness(next.Left, 0, next.Right, 0);
+if (next == _safeArea)
+return;
+_safeArea = next;
 ApplyInsets();
 UpdateRailScale();
 }
@@ -128,6 +158,14 @@ h = MainActivity.Current?.GetVisibleKeyboardHeightDip() ?? 0;
 _keyboardHeight = h;
 ApplyInsets();
 WatchKeyboard();
+if (e.NewState != InputPaneState.Open)
+DispatcherTimer.RunOnce(() => { if (!KeyboardShowing()) TellGameKeyboardGone(); }, TimeSpan.FromMilliseconds(400));
+}
+private static void TellGameKeyboardGone()
+{
+if (Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleHost>()?.Control.IsVirtualKeyboardOpen != true)
+return;
+Ioc.Default.GetService<Skua.Flash.Ruffle.RuffleFlashUtil>()?.PostCommand("{\"t\":\"keyboardGone\"}");
 }
 public void OnGameKeyboardStateChanged(bool open)
 {
@@ -191,6 +229,7 @@ _keyboardWatch.Stop();
 _keyboardHeight = 0;
 Trace.WriteLine("[Shell] keyboard height dropped: the keyboard is gone but no close event came");
 ApplyInsets();
+TellGameKeyboardGone();
 };
 }
 _keyboardWatch.Start();
@@ -211,13 +250,17 @@ return true;
 private const double RailWidth = 68;
 private const double BottomBarHeight = 60;
 private double _railScale = 1;
+private double _appliedRailScale = 1;
 private void UpdateRailScale()
 {
 double scale = 1;
 if (_landscape != false && Root.Bounds.Height > 0)
 {
 double spare = Root.Bounds.Width - Root.Bounds.Height * GameAspect - _safeArea.Left - _safeArea.Right;
-scale = Math.Clamp(Math.Floor(spare / (2 * RailWidth) * 50) / 50, 1, 1.3);
+double scaleX = spare / (2 * RailWidth);
+double availHeight = Math.Max(0, Root.Bounds.Height - _safeArea.Top - _safeArea.Bottom - 8);
+double scaleY = availHeight > 0 ? availHeight / 352.0 : 1.0;
+scale = Math.Clamp(Math.Floor(Math.Min(scaleX, scaleY) * 50) / 50, 1, 1.3);
 }
 if (Math.Abs(scale - _railScale) < 0.01)
 return;
@@ -234,8 +277,22 @@ ApplyKeyboardLandscape();
 LeftRailFrame.Width = RailWidth * _railScale + s.Left;
 LeftRailFrame.Padding = new Thickness(2 + s.Left, 4, 2, 4);
 RightRailFrame.Width = RailWidth * _railScale + s.Right;
-LeftRailScale.LayoutTransform = RightRailScale.LayoutTransform =
-_railScale > 1 ? new Avalonia.Media.ScaleTransform(_railScale, _railScale) : null;
+if (Math.Abs(_appliedRailScale - _railScale) >= 0.01)
+{
+_appliedRailScale = _railScale;
+if (_railScale > 1)
+{
+LeftRailScale.LayoutTransform = new Avalonia.Media.ScaleTransform(_railScale, _railScale);
+RightRailScale.LayoutTransform = new Avalonia.Media.ScaleTransform(_railScale, _railScale);
+}
+else
+{
+LeftRailScale.LayoutTransform = null;
+RightRailScale.LayoutTransform = null;
+}
+}
+LeftRailScroll.Offset = default;
+RightRailScroll.Offset = default;
 RightRailFrame.Height = double.NaN;
 RightRailFrame.Padding = new Thickness(2, 4, 2 + s.Right, 4);
 TopBar.Padding = new Thickness(2, 2, 6, 2);
@@ -251,6 +308,8 @@ Root.Margin = new Thickness(s.Left, 0, s.Right, _keyboardHeight);
 TopBar.Padding = new Thickness(2, 2 + s.Top, 6, 2);
 TopBar.MinHeight = 48 + s.Top;
 RightRailFrame.Width = double.NaN;
+_appliedRailScale = 1;
+LeftRailScale.LayoutTransform = null;
 RightRailScale.LayoutTransform = null;
 RightRailFrame.Height = BottomBarHeight + bottom;
 RightRailFrame.Padding = new Thickness(4, 2, 4, 2 + bottom);
@@ -399,9 +458,11 @@ _pageOrder.Clear();
 _shownContent = null;
 _dismiss.Clear();
 PageHost.Children.Clear();
-_openPopups.Clear();
 if (ReferenceEquals(Instance, this))
+{
+_openPopups.Clear();
 Instance = null;
+}
 }
 private void StartPreparingPages()
 {
@@ -501,10 +562,12 @@ Trace.WriteLine($"[PerfGuard] Error purging page views: {ex.Message}");
 }
 private void UpdateLayoutMode()
 {
-bool landscape = Root.Bounds.Width >= Root.Bounds.Height;
+bool landscape = !MainActivity.IsPortraitAllowed() || Root.Bounds.Width >= Root.Bounds.Height;
 if (_landscape == landscape)
 return;
 _landscape = landscape;
+if (landscape && _topLevel?.InsetsManager?.IsSystemBarVisible == false)
+_safeArea = new Thickness(_safeArea.Left, 0, _safeArea.Right, 0);
 Root.RowDefinitions.Clear();
 Root.ColumnDefinitions.Clear();
 TopBar.IsVisible = !landscape;
@@ -723,9 +786,11 @@ private void RebuildGameView()
 {
 GameFrame.Child = new GameView { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
 FitGame();
+UpdateCovered();
 }
 public void UpdateCovered()
 {
+_openPopups.RemoveWhere(p => !p.IsOpen || !Avalonia.VisualTree.VisualExtensions.IsAttachedToVisualTree(p));
 GameView.SetCovered(DialogLayer.Children.Count > 0 || _openPopups.Any(PopupCoversGame));
 }
 private bool PopupCoversGame(Popup popup)

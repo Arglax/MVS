@@ -32,10 +32,20 @@ private async Task GrabberTask(IList<object>? items, CancellationToken token)
 {
 IsBusy = true;
 Progress<string> progress = new(ProgressReport);
+try
+{
 await _command(items, progress, token);
 IsBusy = false;
 await Task.Delay(1000, token);
+}
+catch (OperationCanceledException)
+{
+}
+finally
+{
+IsBusy = false;
 ProgressReportMessage = string.Empty;
+}
 }
 private void ProgressReport(string progress)
 {

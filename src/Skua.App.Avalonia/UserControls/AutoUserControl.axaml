@@ -234,6 +234,69 @@
           </ItemsControl>
         </StackPanel>
       </Expander>
+      <Expander x:Name="QuickSwapExpander" Header="Quick Swap: change class mid-fight" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="hint" TextWrapping="Wrap"
+                     Text="Steps out of the fight to the map entrance, puts on the class or loadout you pick, then steps back in and keeps fighting. It takes a few seconds. Your party keeps the boss busy meanwhile." />
+          <ComboBox ItemsSource="{Binding SwapChoices}" SelectedItem="{Binding SelectedSwapChoice}"
+                    PlaceholderText="Pick a class or a loadout" HorizontalAlignment="Stretch" MaxDropDownHeight="300" />
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Grid.Column="0" Classes="skua-button" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Content="Refresh list" Command="{Binding RefreshSwapChoicesCommand}" />
+            <Button Grid.Column="1" Classes="skua-button skua-primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Content="Swap now" Command="{Binding QuickSwapNowCommand}" IsEnabled="{Binding CanSwap}" />
+          </Grid>
+          <Border CornerRadius="6" Padding="8,6" Background="{DynamicResource SkuaSurfaceAltBrush}">
+            <TextBlock Text="{Binding SwapStatus}" FontSize="11" TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+      </Expander>
+      <Expander Header="Ultra Pubs: Auto Taunt &amp; Potions" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="8">
+          <Border CornerRadius="6" Padding="8,6" Background="{DynamicResource SkuaSurfaceAltBrush}">
+            <TextBlock Text="{Binding AssistStatus, StringFormat='Status: {0}'}" FontSize="11" TextWrapping="Wrap" />
+          </Border>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Auto-Taunt Preset (Scroll of Enrage · Slot 5)" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+            <ComboBox ItemsSource="{Binding TauntPresets}" SelectedItem="{Binding SelectedTauntPreset}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+          <StackPanel Spacing="4" IsVisible="{Binding IsCustomHpPreset}">
+            <TextBlock Text="Custom HP % Thresholds (comma-separated)" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+            <TextBox Text="{Binding CustomTauntHps}" PlaceholderText="e.g. 90, 80, 70, 60, 50, 40, 30, 20, 10" />
+          </StackPanel>
+          <CheckBox Content="Auto-equip Scroll of Enrage when Taunt is active" IsChecked="{Binding AutoEquipEnrage}" />
+          <CheckBox Content="Pause attacks on Counter-Attack (Ultra Ezrajal)" IsChecked="{Binding StopOnCounterAttack}" />
+          <CheckBox Content="Auto-use Combat Potion in Slot 5 (when Taunt is Off)" IsChecked="{Binding AutoUseCombatPotion}" />
+          <Border Height="1" Background="{DynamicResource SkuaBorderBrush}" />
+          <TextBlock Classes="hint" Text="Pre-buffs: equips and drinks Tonic + Elixir, then equips Combat Potion / Scroll of Enrage." />
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <StackPanel Grid.Column="0" Spacing="3">
+              <TextBlock Text="Tonic" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <ComboBox ItemsSource="{Binding TonicOptions}" SelectedItem="{Binding SelectedTonic}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock Text="Elixir" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <ComboBox ItemsSource="{Binding ElixirOptions}" SelectedItem="{Binding SelectedElixir}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+          </Grid>
+          <StackPanel Spacing="3">
+            <TextBlock Text="Combat Potion (when Taunt is Off)" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+            <ComboBox ItemsSource="{Binding CombatPotionOptions}" SelectedItem="{Binding SelectedCombatPotion}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Grid.Column="0" Classes="skua-button" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Content="Refresh Potions" Command="{Binding RefreshPotionsCommand}" />
+            <Button Grid.Column="1" Classes="skua-button" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Content="Drink Pre-Buffs" Command="{Binding DrinkPreBuffsCommand}" />
+          </Grid>
+          <Button Classes="skua-button skua-primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="Start Taunt &amp; Potion Only" Command="{Binding ToggleAssistOnlyCommand}"
+                  IsVisible="{Binding !IsAssistRunning}" />
+          <Button Classes="skua-button skua-danger" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="Stop Taunt &amp; Potion" Command="{Binding ToggleAssistOnlyCommand}"
+                  IsVisible="{Binding IsAssistRunning}" />
+        </StackPanel>
+      </Expander>
     </StackPanel>
   </Border>
 </UserControl>

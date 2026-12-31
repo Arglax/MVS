@@ -120,7 +120,7 @@ foreach (int slot in Army.RunningClients(context).Keys)
 {
 if (slot > 1)
 {
-KeepAliveService.Release(context, slot);
+Army.Close(context, slot);
 releasedArmy = true;
 }
 }
@@ -132,7 +132,10 @@ KeepAliveService.Release(context, Army.Slot);
 }
 catch { }
 if (releasedArmy)
+{
 await Task.Delay(500).ConfigureAwait(false);
+KillArmyClients(context);
+}
 try
 {
 if (Army.IsFirst)
@@ -160,11 +163,29 @@ try { Diagnostics.AppLog.Flush(); } catch { }
 new Handler(Looper.MainLooper!).PostDelayed(() =>
 {
 try { Diagnostics.AppLog.Flush(); } catch { }
+KillArmyClients(context);
 try { global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid()); } catch { }
 try { Java.Lang.JavaSystem.Exit(0); } catch { }
 }, 300);
 });
 });
+}
+private static void KillArmyClients(Context context)
+{
+if (!Army.IsFirst)
+return;
+try
+{
+foreach ((int slot, int pid) in Army.RunningClients(context))
+{
+if (slot > 1)
+global::Android.OS.Process.KillProcess(pid);
+}
+}
+catch (Exception ex)
+{
+Trace.WriteLine($"[Shutdown] ending army clients: {ex.Message}");
+}
 }
 private static void FlushSharedPrefs(Context context, params string[] names)
 {

@@ -62,8 +62,17 @@ Put("thermal", () => Services.ThermalMonitor.LastStatus >= 0 ? Services.ThermalM
 Put("battC", () => Services.ThermalMonitor.LastBattery > 0 ? Math.Round(Services.ThermalMonitor.LastBattery, 1) : null);
 Directory.CreateDirectory(Folder);
 string path = PathFor(Platform.Army.Slot);
-File.WriteAllText(path + ".tmp", state.ToJsonString());
-File.Move(path + ".tmp", path, overwrite: true);
+string temp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+try
+{
+File.WriteAllText(temp, state.ToJsonString());
+File.Move(temp, path, overwrite: true);
+}
+catch
+{
+try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+throw;
+}
 }
 catch (Exception ex)
 {

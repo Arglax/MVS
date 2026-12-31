@@ -52,6 +52,9 @@
     <DataTemplate DataType="mobileVm:GraphicsViewModel">
       <mobileViews:GraphicsView />
     </DataTemplate>
+    <DataTemplate DataType="mobileVm:GamepadSettingsViewModel">
+      <mobileViews:GamepadSettingsView />
+    </DataTemplate>
     <DataTemplate DataType="mobileVm:GuideViewModel">
       <mobileViews:GuideView />
     </DataTemplate>
@@ -86,7 +89,7 @@
       <sharedScriptRepo:ScriptRepoControl />
     </DataTemplate>
     <DataTemplate DataType="viewModels:ScriptSchedulerViewModel">
-      <sharedViews:ScriptSchedulerView />
+      <mobileViews:MobileSchedulerView />
     </DataTemplate>
     <DataTemplate DataType="viewModels:LoadoutsViewModel">
       <sharedViews:LoadoutsView />

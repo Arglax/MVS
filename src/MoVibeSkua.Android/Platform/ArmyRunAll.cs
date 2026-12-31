@@ -21,13 +21,43 @@ private static int _busy;
 private static string _id = string.Empty;
 private static string _state = string.Empty;
 private static string _error = string.Empty;
+private static readonly TimeSpan StartWindow = TimeSpan.FromSeconds(120);
+private static long _startingUntil;
+public static bool IsBusy => Volatile.Read(ref _busy) != 0 || Environment.TickCount64 < Interlocked.Read(ref _startingUntil);
+public static void MarkStartingInBackground()
+{
+Interlocked.Exchange(ref _startingUntil, Environment.TickCount64 + (long)StartWindow.TotalMilliseconds);
+Services.PerformanceGuard.Instance.UpdateIdleBackground();
+}
+private static void EndStartWindow()
+{
+if (Interlocked.Exchange(ref _startingUntil, 0) != 0)
+Services.PerformanceGuard.Instance.UpdateIdleBackground();
+}
+private static readonly long ProcessStartedAtMs = ReadProcessStart();
+private static long ReadProcessStart()
+{
+try
+{
+long upMs = global::Android.OS.SystemClock.ElapsedRealtime() - global::Android.OS.Process.StartElapsedRealtime;
+return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - Math.Max(0, upMs);
+}
+catch (Exception ex)
+{
+Trace.WriteLine($"[RunAll] client {Army.Slot} process start time unknown: {ex.Message}");
+return 0;
+}
+}
 public static void Poll(bool loggedIn)
 {
+if (Interlocked.Read(ref _startingUntil) != 0 && Environment.TickCount64 >= Interlocked.Read(ref _startingUntil))
+EndStartWindow();
 Army.Command? command = Army.ReadCommand();
 if (command is null || command.Id == _handled)
 return;
 if (!command.Targets.Contains(Army.Slot)
-|| DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(command.IssuedAt) > MaxAge)
+|| DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(command.IssuedAt) > MaxAge
+|| command.IssuedAt < ProcessStartedAtMs - 1000)
 {
 _handled = command.Id;
 return;
@@ -35,6 +65,7 @@ return;
 if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
 return;
 _handled = command.Id;
+Services.PerformanceGuard.Instance.UpdateIdleBackground();
 _ = Task.Run(async () =>
 {
 try
@@ -49,6 +80,8 @@ LogStep(Army.Slot, command.Action, string.Empty, 1, 1, "fail", "Unexpected", $"{
 finally
 {
 Interlocked.Exchange(ref _busy, 0);
+Interlocked.Exchange(ref _startingUntil, 0);
+Services.PerformanceGuard.Instance.UpdateIdleBackground();
 }
 });
 }
@@ -176,8 +209,8 @@ private static async Task Login(Army.Command command, bool loggedIn)
 {
 string who = LogName(command.Account, Army.Slot);
 IScriptInterface bot0 = Ioc.Default.GetRequiredService<IScriptInterface>();
-string? teamServer = ArmyTeam.Server;
-string? onServer = Skua.Core.Scripts.ScriptServers.ConnectedServerName;
+string? teamServer = !string.IsNullOrWhiteSpace(command.Server) ? command.Server.Trim() : ArmyTeam.Server;
+string? onServer = loggedIn ? LiveServerName(bot0) : null;
 if (loggedIn && teamServer is not null && onServer is not null && !onServer.Equals(teamServer, StringComparison.OrdinalIgnoreCase)
 && await InGameAsync(bot0))
 {
@@ -189,6 +222,10 @@ loggedIn = false;
 }
 if (loggedIn && await InGameAsync(bot0))
 {
+if (command.GoToHouse && Ioc.Default.GetService<IScriptManager>()?.ScriptRunning == true)
+LogStep(Army.Slot, "house", who, 1, 1, "skip", "ScriptRunning");
+else if (command.GoToHouse)
+await GoToOwnHouseAsync(bot0, command.Id, who);
 Set(command.Id, "in game");
 LogStep(Army.Slot, "login", who, 1, 1, "ok", "AlreadyInGame");
 return;
@@ -196,19 +233,79 @@ return;
 Set(command.Id, "logging in");
 Stopwatch sw = Stopwatch.StartNew();
 MoVibeSkua.Android.ViewModels.LoginViewModel login = Ioc.Default.GetRequiredService<MoVibeSkua.Android.ViewModels.LoginViewModel>();
-Skua.Core.Scripts.ScriptServers.TeamServerName = ArmyTeam.Server;
-Skua.Core.Scripts.ScriptServers.StayOnPreferredServer = true;
-(bool ok, string refusal) = await Dispatcher.UIThread.InvokeAsync(() => login.LoginSavedAsync(command.Account, ArmyTeam.Server));
+Skua.Core.Scripts.ScriptServers.TeamServerName = teamServer;
+Skua.Core.Scripts.ScriptServers.StayOnPreferredServer = !string.IsNullOrWhiteSpace(teamServer);
+(bool ok, string refusal) = await Dispatcher.UIThread.InvokeAsync(() => login.LoginSavedAsync(command.Account, teamServer));
 Skua.Core.Scripts.ScriptServers.StayOnPreferredServer = false;
 if (ok)
 {
+if (command.GoToHouse)
+await GoToOwnHouseAsync(bot0, command.Id, who);
 Set(command.Id, "in game");
 LogStep(Army.Slot, "login", who, 1, 1, "ok", took: sw.Elapsed);
 return;
 }
 (string code, string text) = LoginReason(refusal);
 Set(command.Id, "failed", text);
-LogStep(Army.Slot, "login", who, 1, 1, "fail", code, refusal, sw.Elapsed);
+LogStep(Army.Slot, "login", who, 1, 1, "fail", code, Streamer.Mask(refusal), sw.Elapsed);
+}
+public static string? LiveServerName(IScriptInterface bot)
+{
+try
+{
+string? raw = bot.Flash?.GetGameObject<string>("objServerInfo.sName")?.Trim('"', ' ');
+if (!string.IsNullOrWhiteSpace(raw) && !raw.Equals("null", StringComparison.OrdinalIgnoreCase))
+return raw;
+}
+catch (Exception ex)
+{
+Trace.WriteLine($"[RunAll] client {Army.Slot} server name read failed: {ex.GetType().Name}");
+}
+string? remembered = Skua.Core.Scripts.ScriptServers.ConnectedServerName;
+return string.IsNullOrWhiteSpace(remembered) ? null : remembered.Trim();
+}
+private static async Task GoToOwnHouseAsync(IScriptInterface bot, string commandId, string who)
+{
+Set(commandId, "going to house");
+Stopwatch sw = Stopwatch.StartNew();
+try
+{
+for (int i = 0; i < 12; i++)
+{
+if (bot.Map?.Loaded == true && bot.Player?.Playing == true && !string.IsNullOrEmpty(bot.Player.Username))
+break;
+await Task.Delay(500);
+}
+string user = bot.Player?.Username ?? string.Empty;
+if (string.IsNullOrEmpty(user))
+{
+LogStep(Army.Slot, "house", who, 1, 1, "skip", "NoUsername", took: sw.Elapsed);
+return;
+}
+if (string.Equals(bot.Map?.Name, "house", StringComparison.OrdinalIgnoreCase))
+{
+LogStep(Army.Slot, "house", who, 1, 1, "ok", "AlreadyInHouse", took: sw.Elapsed);
+return;
+}
+for (int attempt = 1; attempt <= 2; attempt++)
+{
+bot.Send.Packet($"%xt%zm%house%1%{user}%");
+for (int poll = 0; poll < 10; poll++)
+{
+await Task.Delay(500);
+if (bot.Map?.Loaded == true && string.Equals(bot.Map.Name, "house", StringComparison.OrdinalIgnoreCase))
+{
+LogStep(Army.Slot, "house", who, attempt, 2, "ok", took: sw.Elapsed);
+return;
+}
+}
+}
+LogStep(Army.Slot, "house", who, 2, 2, "skip", "NoHouse", "account may not have a house equipped", sw.Elapsed);
+}
+catch (Exception ex)
+{
+LogStep(Army.Slot, "house", who, 1, 1, "skip", "HouseError", $"{ex.GetType().Name}: {ex.Message}", sw.Elapsed);
+}
 }
 private static async Task<bool> InGameAsync(IScriptInterface bot)
 {
@@ -276,6 +373,8 @@ for (int attempt = 1; attempt <= tries; attempt++)
 Stopwatch sw = Stopwatch.StartNew();
 LogStep(Army.Slot, "start", string.Empty, attempt, tries, "begin", detail: scriptName);
 Exception? ex;
+bool prevSilent = scripts.SilentConfig;
+scripts.SilentConfig = true;
 try
 {
 if (ArmyTeam.Room is { } teamRoom)
@@ -290,6 +389,10 @@ ex = await scripts.StartScript();
 catch (Exception thrown)
 {
 ex = thrown;
+}
+finally
+{
+scripts.SilentConfig = prevSilent;
 }
 if (ex is null)
 {

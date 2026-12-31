@@ -34,7 +34,9 @@ public class Follower
 {
 private const int LoopDelayMs = 250;
 private static int TickMs => AppContext.GetData("mvs.lowPower") is true ? 750 : LoopDelayMs;
-private const int JumpMinIntervalMs = 500;
+private const int JumpMinIntervalMs = 1000;
+private const int AttackCommandMinIntervalMs = 800;
+private const int DeaggroJumpMinIntervalMs = 2000;
 private const string ParkMap = "whitemap-100000";
 private readonly IScriptInterface _bot;
 private readonly FollowerSettings _settings;
@@ -44,6 +46,10 @@ private Task? _loop;
 private DateTime _lastGoto = DateTime.MinValue;
 private DateTime _lastSnapshot = DateTime.MinValue;
 private DateTime _lastJumpTime = DateTime.MinValue;
+private DateTime _lastAttackCommand = DateTime.MinValue;
+private DateTime _lastDeaggroJumpTime = DateTime.MinValue;
+private long _slowDownUntilTicks;
+private DateTime _lastSlowDownLog = DateTime.MinValue;
 private DateTime _lastWalkCommandTime = DateTime.MinValue;
 private int _lastWalkTargetX;
 private int _lastWalkTargetY;
@@ -71,6 +77,7 @@ private readonly Dictionary<int, int> _syncedQuestRewards = new();
 private string? _lastRescueMap;
 private int _rescueRounds;
 private string? _blockedMap;
+private string? _lockedMap;
 private int _roomFullAttempts;
 private string? _fullCountRoom;
 private string? _blockedRoom;
@@ -78,6 +85,7 @@ private int _badReads;
 private bool _suspended;
 private bool _wasLoggedIn;
 private bool? _lastWithMaster;
+private bool _swapHold;
 private volatile bool _parked;
 private volatile bool _lockedZone;
 private volatile bool _roomFull;
@@ -122,10 +130,12 @@ _lastPreApplyMap = null;
 _lastRescueMap = null;
 _rescueRounds = 0;
 _blockedMap = null;
+_lockedMap = null;
 _roomFullAttempts = 0;
 _fullCountRoom = null;
 _blockedRoom = null;
 _lockedZone = _roomFull = _gotoOff = false;
+Interlocked.Exchange(ref _slowDownUntilTicks, 0);
 DebugLog.Log("Follower", $"Start following {master} ({source})");
 _cts = new CancellationTokenSource();
 CancellationToken token = _cts.Token;
@@ -222,6 +232,24 @@ _log($"Script stopped - resuming follow of {master}.",
 "Script stopped - resuming follow of the master.");
 DebugLog.Log("Follower", "resuming after script");
 }
+if (AppContext.GetData("mvs.quickSwap") is true)
+{
+if (!_swapHold)
+{
+_swapHold = true;
+StopSkills();
+DebugLog.Log("Follower", "holding still for a quick swap");
+}
+Wait(token, 200);
+continue;
+}
+if (_swapHold)
+{
+_swapHold = false;
+_skillClass = null;
+_modeNoteShownFor = null;
+DebugLog.Log("Follower", $"quick swap done - class now {_bot.Player?.CurrentClass?.Name}");
+}
 StopUserAuto();
 if (!_settings.QuestSync())
 ClearSyncedQuestRegistrations();
@@ -311,10 +339,24 @@ if (_parked)
 _parked = false;
 _log($"{master} is back - resuming follow.", "The master is back - resuming follow.");
 }
+if (_lockedMap != null && !string.Equals(_lockedMap, m.Map, StringComparison.OrdinalIgnoreCase))
+_lockedMap = null;
+string myRoom = GetMyMapRoom();
+bool sameRoom = !string.IsNullOrEmpty(myRoom) &&
+string.Equals(myRoom, m.MapWithRoom, StringComparison.OrdinalIgnoreCase);
 if (_lockedZone || _roomFull)
 {
+bool locked = _lockedZone;
 bool full = _roomFull;
 _lockedZone = _roomFull = false;
+if (locked && !string.IsNullOrEmpty(m.Map))
+_lockedMap = m.Map;
+if (sameRoom)
+{
+DebugLog.Log("Follower", $"already in master's room ({myRoom}) when locked/full warning arrived - skipping re-join");
+}
+else
+{
 if (full)
 {
 if (string.Equals(m.MapWithRoom, _fullCountRoom, StringComparison.OrdinalIgnoreCase))
@@ -335,17 +377,18 @@ Wait(token, 2000);
 continue;
 }
 }
+PrepareForTravel(m);
 _log(full
 ? $"Room full - joining {m.MapWithRoom} directly (attempt {_roomFullAttempts})."
-: $"Locked zone - joining {m.MapWithRoom} from {master}'s file.",
+: $"Locked zone - joining {m.MapWithRoom} directly, then jumping to {m.Cell}.",
 full
 ? $"Room full - joining the master's room directly (attempt {_roomFullAttempts})."
-: "Locked zone - joining the master's room from their file.");
+: "Locked zone - joining the master's room directly, then jumping to their cell.");
 JoinMasterRoom(m, token);
 Wait(token, TickMs);
 continue;
 }
-string myRoom = GetMyMapRoom();
+}
 if (string.IsNullOrEmpty(myRoom))
 {
 Wait(token, TickMs);
@@ -361,7 +404,6 @@ QuestClone.UnlockAll(_bot);
 else
 QuestBypass.ApplyForMap(_bot, myMapName);
 }
-bool sameRoom = string.Equals(myRoom, m.MapWithRoom, StringComparison.OrdinalIgnoreCase);
 if (sameRoom != _lastWithMaster)
 {
 _lastWithMaster = sameRoom;
@@ -378,28 +420,18 @@ _fullCountRoom = null;
 }
 if (!sameRoom)
 {
-if (_skillsActive && !_skillsPaused)
-{
-DebugLog.Log("Follower", "pausing skill engine to travel");
-PauseSkills();
-}
-StopAttacking(deaggroJump: true);
-if (!_settings.UnlockAllQuests() && _settings.QuestBypasses() &&
-!string.Equals(m.Map, _lastPreApplyMap, StringComparison.OrdinalIgnoreCase))
-{
-_lastPreApplyMap = m.Map;
-_lastBypassMap = m.Map;
-DebugLog.Log("Follower", $"pre-applying quest fakes for target map {m.Map}");
-QuestBypass.ApplyForMap(_bot, m.Map);
-}
-if (m.OffGoto || _gotoOff)
+PrepareForTravel(m);
+bool isLockedMap = string.Equals(_lockedMap, m.Map, StringComparison.OrdinalIgnoreCase);
+if (m.OffGoto || _gotoOff || isLockedMap)
 {
 _gotoAttempts = 0;
 if (!string.Equals(_directJoinTarget, m.MapWithRoom, StringComparison.OrdinalIgnoreCase))
 {
 _directJoinTarget = m.MapWithRoom;
 _directJoinAttempts = 0;
-DebugLog.Log("Follower", $"{master} has goto off - directly joining {m.MapWithRoom}");
+DebugLog.Log("Follower", isLockedMap
+? $"{m.Map} is a locked zone - directly joining {m.MapWithRoom}"
+: $"{master} has goto off - directly joining {m.MapWithRoom}");
 }
 if (_directJoinAttempts >= 3)
 {
@@ -487,7 +519,7 @@ _gotoAttempts = 0;
 string targetCell = m.Cell;
 string targetPad = m.Pad;
 PlayerInfo? masterInfo = null;
-if (_bot.Map!.TryGetPlayer(master, out PlayerInfo? info) &&
+if (!m.Swapping && _bot.Map!.TryGetPlayer(master, out PlayerInfo? info) &&
 !string.IsNullOrEmpty(info?.Cell))
 {
 masterInfo = info;
@@ -495,8 +527,9 @@ targetCell = info.Cell;
 targetPad = string.IsNullOrEmpty(info.Pad) ? m.Pad : info.Pad;
 }
 bool canCopyWalk = _settings.CopyWalk() && masterInfo is not null &&
-_bot.Player!.Cell.Equals(targetCell, StringComparison.OrdinalIgnoreCase);
-if (_settings.AlwaysGoto() && !canCopyWalk && !m.OffGoto && !_gotoOff)
+string.Equals(_bot.Player!.Cell, targetCell, StringComparison.OrdinalIgnoreCase);
+if (_settings.AlwaysGoto() && !canCopyWalk && !m.OffGoto && !_gotoOff &&
+!string.Equals(_lockedMap, m.Map, StringComparison.OrdinalIgnoreCase))
 TryGoto(master);
 if (!string.Equals(_bot.Player!.Cell, targetCell, StringComparison.OrdinalIgnoreCase) &&
 (DateTime.UtcNow - _lastJumpTime).TotalMilliseconds >= JumpMinIntervalMs)
@@ -947,8 +980,7 @@ return;
 string text = string.Join(" ", args.Select(a => a?.ToString() ?? ""));
 if (text.Length == 0)
 return;
-if (text.Contains("a Locked zone.", StringComparison.OrdinalIgnoreCase) ||
-text.Contains("is not available.", StringComparison.OrdinalIgnoreCase))
+if (IsLockedZoneMessage(text))
 {
 _lockedZone = true;
 DebugLog.Log("Follower", "instant warning: locked zone / not available");
@@ -963,9 +995,23 @@ if (text.Contains("ignoring goto", StringComparison.OrdinalIgnoreCase))
 _gotoOff = true;
 DebugLog.Log("Follower", "instant warning: ignoring goto");
 }
+if (text.Contains("slow down", StringComparison.OrdinalIgnoreCase))
+TriggerSlowDownBackoff("pext");
 }
 catch
 {
+}
+}
+private bool IsSlowDownBackedOff() =>
+DateTime.UtcNow.Ticks < Interlocked.Read(ref _slowDownUntilTicks);
+private void TriggerSlowDownBackoff(string source)
+{
+DateTime now = DateTime.UtcNow;
+Interlocked.Exchange(ref _slowDownUntilTicks, now.AddMilliseconds(3500).Ticks);
+if ((now - _lastSlowDownLog).TotalSeconds >= 3)
+{
+_lastSlowDownLog = now;
+DebugLog.Log("Follower", $"server throttle detected ({source}) - backing off 3.5s");
 }
 }
 private void HandleCombat(SyncData master)
@@ -980,7 +1026,12 @@ if (!_skillsActive)
 StartSkills();
 else if (_skillsPaused)
 ResumeSkills();
+if (!IsSlowDownBackedOff() && _bot.Player?.HasTarget != true &&
+(DateTime.UtcNow - _lastAttackCommand).TotalMilliseconds >= AttackCommandMinIntervalMs)
+{
+_lastAttackCommand = DateTime.UtcNow;
 _bot.Combat.Attack("*");
+}
 }
 else
 {
@@ -1002,8 +1053,13 @@ if (!wasFighting)
 return;
 _bot.Combat.CancelAutoAttack();
 _bot.Combat.CancelTarget();
-if (deaggroJump)
+DateTime now = DateTime.UtcNow;
+if (deaggroJump && !IsSlowDownBackedOff() &&
+(now - _lastDeaggroJumpTime).TotalMilliseconds >= DeaggroJumpMinIntervalMs &&
+(now - _lastJumpTime).TotalMilliseconds >= JumpMinIntervalMs)
 {
+_lastDeaggroJumpTime = now;
+_lastJumpTime = now;
 DebugLog.Log("Follower", "same-cell rejoin to drop monster aggro");
 _bot.Map!.Jump(_bot.Player?.Cell ?? "Enter", _bot.Player?.Pad ?? "Spawn", autoCorrect: false);
 }
@@ -1013,6 +1069,8 @@ catch
 }
 }
 private void SyncRegisteredQuests(string master)
+{
+try
 {
 DateTime now = DateTime.UtcNow;
 if ((now - _lastQuestSyncCheck).TotalSeconds < 1)
@@ -1024,7 +1082,9 @@ return;
 QuestSync.QuestSyncEntry[]? requestedEntries = QuestSync.Read(master);
 if (requestedEntries is null)
 return;
-Dictionary<int, int> requested = requestedEntries.ToDictionary(entry => entry.QuestId, entry => entry.RewardId);
+Dictionary<int, int> requested = new();
+foreach (QuestSync.QuestSyncEntry entry in requestedEntries)
+requested[entry.QuestId] = entry.RewardId;
 int[] removed = _syncedQuestIds
 .Where(id => !requested.TryGetValue(id, out int rewardId) ||
 (_syncedQuestRewards.TryGetValue(id, out int previousReward) && previousReward != rewardId))
@@ -1053,6 +1113,11 @@ _syncedQuestRewards[questId] = rewardId;
 _lastQuestSyncFileTime = fileTime;
 DebugLog.Log("QuestSync",
 $"{master}: added/updated {added.Length}, removed {removed.Length}, tracking {requested.Count} active/registered quest(s)");
+}
+catch (Exception ex)
+{
+DebugLog.Log("QuestSync", $"sync failed: {ex.Message}");
+}
 }
 private void ClearSyncedQuestRegistrations()
 {
@@ -1084,7 +1149,7 @@ _lastQuestSyncCheck = DateTime.MinValue;
 private void CopyMasterWalk(PlayerInfo master)
 {
 IScriptPlayer? player = _bot.Player;
-if (player is null)
+if (player is null || IsSlowDownBackedOff())
 return;
 int targetX = (int)Math.Round(master.X);
 int targetY = (int)Math.Round(master.Y);
@@ -1121,7 +1186,9 @@ DebugLog.Log("Follower", $"copy walk failed: {ex.Message}");
 }
 private bool TryGoto(string master)
 {
-int delayMs = Math.Clamp(_settings.GotoDelayMs(), 0, 60000);
+if (IsSlowDownBackedOff() || _bot.Map?.Loaded != true)
+return false;
+int delayMs = Math.Clamp(_settings.GotoDelayMs(), 500, 60000);
 if ((DateTime.UtcNow - _lastGoto).TotalMilliseconds < delayMs)
 return false;
 _lastGoto = DateTime.UtcNow;
@@ -1137,8 +1204,31 @@ DebugLog.Log("Follower", $"goto failed: {ex.Message}");
 return false;
 }
 }
+private void PrepareForTravel(SyncData m)
+{
+if (_skillsActive && !_skillsPaused)
+{
+DebugLog.Log("Follower", "pausing skill engine to travel");
+PauseSkills();
+}
+StopAttacking(deaggroJump: true);
+if (!_settings.UnlockAllQuests() && _settings.QuestBypasses() &&
+!string.Equals(m.Map, _lastPreApplyMap, StringComparison.OrdinalIgnoreCase))
+{
+_lastPreApplyMap = m.Map;
+_lastBypassMap = m.Map;
+DebugLog.Log("Follower", $"pre-applying quest fakes for target map {m.Map}");
+QuestBypass.ApplyForMap(_bot, m.Map);
+}
+}
+private static bool IsLockedZoneMessage(string text) =>
+text.Contains("locked zone", StringComparison.OrdinalIgnoreCase) ||
+text.Contains("is not available", StringComparison.OrdinalIgnoreCase) ||
+text.Contains("cannot goto", StringComparison.OrdinalIgnoreCase);
 private bool JoinMasterRoom(SyncData m, CancellationToken token)
 {
+if (IsSlowDownBackedOff())
+return false;
 if (string.Equals(m.MapWithRoom, _lastJoinTarget, StringComparison.OrdinalIgnoreCase) &&
 (DateTime.UtcNow - _lastJoinTime).TotalMilliseconds < 5000)
 return false;
@@ -1147,7 +1237,9 @@ _lastJoinTime = DateTime.UtcNow;
 try
 {
 DebugLog.Log("Follower", $"join {m.MapWithRoom} cell={m.Cell} pad={m.Pad} (from map={_bot.Map?.Name})");
-StopAttacking();
+StopAttacking(deaggroJump: true);
+for (int i = 0; i < 6 && _bot.Player?.InCombat == true && !token.IsCancellationRequested; i++)
+Wait(token, 250);
 if (m.Map.Equals("house", StringComparison.OrdinalIgnoreCase))
 {
 string roomBefore = GetMyMapRoom();
@@ -1175,15 +1267,56 @@ else
 {
 if (string.Equals(_bot.Map?.Name, m.Map, StringComparison.OrdinalIgnoreCase))
 {
-_bot.Map!.JoinPacket(m.MapWithRoom, m.Cell, m.Pad);
+_bot.Map!.JoinPacket(m.MapWithRoom, "Enter", "Spawn");
+for (int i = 0; i < 24 && !token.IsCancellationRequested; i++)
+{
+Wait(token, 250);
+if (_bot.Map?.Loaded == true &&
+GetMyMapRoom().Equals(m.MapWithRoom, StringComparison.OrdinalIgnoreCase))
+break;
+}
 }
 else
 {
-_bot.Map!.Join(m.MapWithRoom, m.Cell, m.Pad, ignoreCheck: true);
-}
+_bot.Map!.Join(m.MapWithRoom, "Enter", "Spawn", ignoreCheck: true, autoCorrect: false);
 _bot.Wait.ForMapLoad(m.Map);
 }
-DebugLog.Log("Follower", $"join done, now on map={_bot.Map?.Name} loaded={_bot.Map?.Loaded}");
+if (_bot.Map?.Loaded == true &&
+string.Equals(_bot.Map.Name, m.Map, StringComparison.OrdinalIgnoreCase))
+{
+if (_settings.UnlockAllQuests() || _settings.QuestBypasses())
+{
+_lastBypassMap = m.Map;
+if (_settings.UnlockAllQuests())
+QuestClone.UnlockAll(_bot);
+else
+QuestBypass.ApplyForMap(_bot, m.Map);
+}
+if (!_settings.LeechMode())
+{
+SyncData latest = SyncFile.ReadUser(m.Username) ?? m;
+string targetCell = latest.Cell;
+string targetPad = latest.Pad;
+if (_bot.Map.TryGetPlayer(m.Username, out PlayerInfo? liveMaster) &&
+!string.IsNullOrEmpty(liveMaster?.Cell))
+{
+targetCell = liveMaster.Cell;
+if (!string.IsNullOrEmpty(liveMaster.Pad))
+targetPad = liveMaster.Pad;
+}
+if (!string.IsNullOrEmpty(targetCell) &&
+!string.Equals(_bot.Player?.Cell, targetCell, StringComparison.OrdinalIgnoreCase))
+{
+Wait(token, 250);
+string pad = string.IsNullOrEmpty(targetPad) ? "Spawn" : targetPad;
+_bot.Map.Jump(targetCell, pad, autoCorrect: false);
+_lastJumpTime = DateTime.UtcNow;
+DebugLog.Log("Follower", $"post-join jump -> {targetCell}/{pad} (now={_bot.Player?.Cell})");
+}
+}
+}
+}
+DebugLog.Log("Follower", $"join done, now on map={_bot.Map?.Name} cell={_bot.Player?.Cell} loaded={_bot.Map?.Loaded}");
 }
 catch (Exception ex)
 {
@@ -1320,12 +1453,28 @@ DebugLog.Log("Follower", $"parking aggro-off enforcement failed: {ex.Message}");
 }
 private void ParkingWait(int milliseconds)
 {
+CancellationToken token = _cts?.Token ?? CancellationToken.None;
 int remaining = Math.Max(0, milliseconds);
-while (remaining > 0)
+while (remaining > 0 && !token.IsCancellationRequested)
 {
 ForceParkingAggroOff();
 int slice = Math.Min(100, remaining);
+try
+{
+if (token.CanBeCanceled)
+{
+if (token.WaitHandle.WaitOne(slice))
+break;
+}
+else
+{
 Thread.Sleep(slice);
+}
+}
+catch (ObjectDisposedException)
+{
+break;
+}
 remaining -= slice;
 }
 ForceParkingAggroOff();
@@ -1347,6 +1496,9 @@ string room = fullName[(dash + 1)..];
 if (room.All(char.IsDigit))
 return $"{name}-{room}";
 }
+int roomNum = _bot.Map.RoomNumber;
+if (roomNum > 0)
+return $"{name}-{roomNum}";
 return "";
 }
 catch
@@ -1419,21 +1571,35 @@ return;
 dynamic? dataObj = paramsObj!.dataObj;
 if (dataObj == null)
 return;
+int dataCount = 0;
+try { dataCount = (int)dataObj.Count; } catch { }
+if (dataCount <= 0)
+return;
 string? cmd = dataObj[0];
 if (string.IsNullOrEmpty(cmd))
 return;
 if (cmd == "server")
 {
+if (dataCount <= 2)
+return;
 string? text = dataObj[2]?.ToString();
-if (!string.IsNullOrWhiteSpace(text) &&
-text.Contains("is ignoring goto requests", StringComparison.OrdinalIgnoreCase))
+if (!string.IsNullOrWhiteSpace(text))
+{
+if (IsLockedZoneMessage(text))
+{
+_lockedZone = true;
+DebugLog.Log("Follower", "server packet: locked zone / not available");
+}
+if (text.Contains("is ignoring goto requests", StringComparison.OrdinalIgnoreCase))
 _gotoOff = true;
+if (text.Contains("slow down", StringComparison.OrdinalIgnoreCase))
+TriggerSlowDownBackoff("server");
+}
 }
 else if (cmd == "warning")
 {
 string chat = Convert.ToString(packet) ?? "";
-if (chat.Contains("a Locked zone.", StringComparison.OrdinalIgnoreCase) ||
-chat.Contains("is not available.", StringComparison.OrdinalIgnoreCase))
+if (IsLockedZoneMessage(chat))
 {
 _lockedZone = true;
 DebugLog.Log("Follower", "warning packet: locked zone / not available");
@@ -1448,6 +1614,8 @@ if (chat.Contains("ignoring goto", StringComparison.OrdinalIgnoreCase))
 _gotoOff = true;
 DebugLog.Log("Follower", "warning packet: ignoring goto");
 }
+if (chat.Contains("slow down", StringComparison.OrdinalIgnoreCase))
+TriggerSlowDownBackoff("warning");
 }
 }
 catch

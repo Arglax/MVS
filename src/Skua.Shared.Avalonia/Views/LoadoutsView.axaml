@@ -149,6 +149,12 @@
               <TextBlock Grid.Column="1" Classes="slot-name" Text="Amulet" />
               <TextBlock Grid.Column="2" Classes="slot-item" Text="{Binding SelectedLoadout.Amulet}" />
             </Grid>
+            <Border Classes="slot-divider" />
+            <Grid Classes="slot" ColumnDefinitions="24,64,*,Auto">
+              <materialIcons:MaterialIcon Kind="Flask" />
+              <TextBlock Grid.Column="1" Classes="slot-name" Text="Potion" />
+              <TextBlock Grid.Column="2" Classes="slot-item" Text="{Binding SelectedLoadout.Potion}" />
+            </Grid>
           </StackPanel>
         </ScrollViewer>
       </Border>

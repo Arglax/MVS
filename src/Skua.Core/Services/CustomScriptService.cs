@@ -61,6 +61,7 @@ return GetSearchRoots().Any(root => IsWithin(root, canonicalPath));
 public void SetCustomFolder(string? path)
 {
 _settingsService.Set("UserCustomScriptsFolder", string.IsNullOrWhiteSpace(path) ? string.Empty : Canonicalize(path));
+CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default.GetService<IScriptPathResolver>()?.ClearCache();
 }
 public void AddCustomFile(string path)
 {
@@ -74,6 +75,7 @@ files.Add(existing);
 if (!ContainsPath(files, canonicalPath))
 files.Add(canonicalPath);
 _settingsService.Set("UserCustomScriptsList", files);
+CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default.GetService<IScriptPathResolver>()?.ClearCache();
 }
 public void RemoveCustomFile(string path)
 {
@@ -85,6 +87,7 @@ if (!string.Equals(Canonicalize(existing), canonicalPath, StringComparison.Ordin
 files.Add(existing);
 }
 _settingsService.Set("UserCustomScriptsList", files);
+CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default.GetService<IScriptPathResolver>()?.ClearCache();
 }
 private StringCollection GetConfiguredFiles() => _settingsService.GetClient().UserCustomScriptsList ?? new();
 private static bool ContainsPath(StringCollection files, string path)

@@ -37,7 +37,7 @@
     </UserControl.DataTemplates>
     <Grid x:Name="Root">
         <Border x:Name="TopBar" Classes="mobile-topbar">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
                 <Button Grid.Column="0" Classes="mobile-icon" Command="{Binding ToggleMenuCommand}" IsVisible="{Binding IsBotMode}">
                     <materialIcons:MaterialIcon Kind="Menu" />
                 </Button>
@@ -48,20 +48,23 @@
                     <TextBlock Text="{Binding PageTitle}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <Button Grid.Column="3" Classes="mobile-icon" Command="{Binding CloseAllPagesCommand}" IsVisible="{Binding HasPage}">
+                <Button Grid.Column="3" Classes="mobile-icon mobile-help" Command="{Binding ShowPageHelpCommand}" IsVisible="{Binding HasPageHelp}">
+                    <Border Classes="mobile-help-dot"><TextBlock Text="?" /></Border>
+                </Button>
+                <Button Grid.Column="4" Classes="mobile-icon" Command="{Binding CloseAllPagesCommand}" IsVisible="{Binding HasPage}">
                     <materialIcons:MaterialIcon Kind="Close" />
                 </Button>
-                <Button Grid.Column="4" Classes="skua-button skua-primary mobile-script" Content="{Binding ToggleScriptText}" Command="{Binding ToggleScriptCommand}" IsVisible="{Binding IsBotMode}" />
-                <Button Grid.Column="5" Classes="mobile-icon" Command="{Binding ToggleGameMaximizedCommand}">
+                <Button Grid.Column="5" Classes="skua-button skua-primary mobile-script" Content="{Binding ToggleScriptText}" Command="{Binding ToggleScriptCommand}" IsVisible="{Binding IsBotMode}" />
+                <Button Grid.Column="6" Classes="mobile-icon" Command="{Binding ToggleGameMaximizedCommand}">
                     <materialIcons:MaterialIcon Kind="Fullscreen" />
                 </Button>
-                <Button Grid.Column="6" Classes="mobile-icon" Padding="2" Command="{Binding CrestTapCommand}">
+                <Button Grid.Column="7" Classes="mobile-icon" Padding="2" Command="{Binding CrestTapCommand}">
                     <Image Source="avares://MoVibeSkua/Images/mvs-crest.png" Width="30" Height="30" />
                 </Button>
             </Grid>
         </Border>
-        <Border x:Name="LeftRailFrame" Classes="mobile-railframe left">
-            <LayoutTransformControl x:Name="LeftRailScale">
+        <Border x:Name="LeftRailFrame" Classes="mobile-railframe left" ClipToBounds="True">
+            <LayoutTransformControl x:Name="LeftRailScale" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
             <Grid RowDefinitions="Auto,*,Auto">
                 <Button Grid.Row="0" Classes="mobile-rail" Command="{Binding ToggleMenuCommand}" IsVisible="{Binding IsBotMode}">
                     <StackPanel Spacing="1">
@@ -69,7 +72,7 @@
                         <TextBlock Text="Menu" Classes="mobile-rail-label" />
                     </StackPanel>
                 </Button>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Disabled">
+                <ScrollViewer x:Name="LeftRailScroll" Grid.Row="1" VerticalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False">
                     <ItemsControl ItemsSource="{Binding LeftRail}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -93,10 +96,10 @@
             </Grid>
             </LayoutTransformControl>
         </Border>
-        <Border x:Name="RightRailFrame" Classes="mobile-railframe right">
-            <LayoutTransformControl x:Name="RightRailScale">
+        <Border x:Name="RightRailFrame" Classes="mobile-railframe right" ClipToBounds="True">
+            <LayoutTransformControl x:Name="RightRailScale" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
             <Grid x:Name="RightRailGrid" RowDefinitions="*,Auto,Auto">
-                <ScrollViewer x:Name="RightRailScroll" Grid.Row="0" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Hidden">
+                <ScrollViewer x:Name="RightRailScroll" Grid.Row="0" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Hidden" BringIntoViewOnFocusChange="False">
                     <ItemsControl x:Name="RightRailItems" />
                 </ScrollViewer>
                 <Panel x:Name="GuideSlot" Grid.Row="1">
@@ -135,7 +138,13 @@
                                         <ItemsControl ItemsSource="{Binding Entries}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:ShellMenuEntry">
-                                                    <Button Classes="mobile-menu-item" Content="{Binding Header}" Command="{Binding Command}" />
+                                                    <Button Classes="mobile-menu-item" Classes.primary="{Binding IsPrimary}" Classes.gold="{Binding IsGold}" Command="{Binding Command}">
+                                                        <StackPanel>
+                                                            <TextBlock Classes="mobile-menu-title" Text="{Binding Header}" />
+                                                            <TextBlock Text="{Binding Caption}" IsVisible="{Binding HasCaption}" FontSize="11" TextWrapping="Wrap"
+                                                                       Foreground="{DynamicResource SkuaMutedTextBrush}" />
+                                                        </StackPanel>
+                                                    </Button>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
@@ -151,12 +160,12 @@
                     <controls:GameView x:Name="Game" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <Border x:Name="PageFrame" Classes="mobile-page" IsVisible="False">
-                    <Grid RowDefinitions="Auto,*" ColumnDefinitions="Auto,*">
+                    <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="Auto,*">
                         <Border x:Name="PageGrip" Grid.RowSpan="2" Classes="mobile-pagegrip">
                             <Border Classes="mobile-pagegrip-pill" />
                         </Border>
                         <Border x:Name="PageHeader" Grid.Row="0" Grid.Column="1" Classes="mobile-pageheader">
-                            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
                                 <Button Grid.Column="0" Classes="mobile-icon" Command="{Binding BackCommand}" IsVisible="{Binding HasPreviousPage}">
                                     <materialIcons:MaterialIcon Kind="ArrowLeft" />
                                 </Button>
@@ -164,18 +173,23 @@
                                     <TextBlock Text="{Binding PageTitle}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding StatusText}" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
-                                <Button Grid.Column="2" Classes="mobile-icon" Command="{Binding TogglePageWideCommand}">
+                                <Button Grid.Column="2" Classes="mobile-icon mobile-help" Command="{Binding ShowPageHelpCommand}" IsVisible="{Binding HasPageHelp}">
+                                    <Border Classes="mobile-help-dot"><TextBlock Text="?" /></Border>
+                                </Button>
+                                <Button Grid.Column="3" Classes="mobile-icon" Command="{Binding TogglePageWideCommand}">
                                     <Panel>
                                         <materialIcons:MaterialIcon Kind="ArrowExpandHorizontal" IsVisible="{Binding !IsPageWide}" />
                                         <materialIcons:MaterialIcon Kind="ArrowCollapseHorizontal" IsVisible="{Binding IsPageWide}" />
                                     </Panel>
                                 </Button>
-                                <Button Grid.Column="3" Classes="mobile-icon" Command="{Binding CloseAllPagesCommand}">
+                                <Button Grid.Column="4" Classes="mobile-icon" Command="{Binding CloseAllPagesCommand}">
                                     <materialIcons:MaterialIcon Kind="Close" />
                                 </Button>
                             </Grid>
                         </Border>
                         <Panel x:Name="PageHost" Grid.Row="1" Grid.Column="1" />
+                        <Border x:Name="PadHints" Grid.Row="2" Grid.Column="1" IsVisible="False"
+                                Background="#14100C" BorderBrush="#3A2E1C" BorderThickness="0,1,0,0" Padding="10,5" />
                     </Grid>
                 </Border>
             </Grid>

@@ -188,6 +188,8 @@ NotificationCompat.Builder builder = new NotificationCompat.Builder(Context, Cha
 int code = id * 10;
 foreach ((string label, string action) in actions)
 {
+if (!Platform.Army.IsFirst)
+break;
 Intent intent = new(Context, typeof(Platform.KeepAliveService));
 intent.SetAction(action);
 builder.AddAction(0, label, PendingIntent.GetService(Context, ++code, intent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent));

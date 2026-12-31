@@ -79,8 +79,13 @@
     function knownNames() {
         const out = new Map();
         const add = n => { const k = String(n).toLowerCase(); if (n && !out.has(k)) out.set(k, String(n)); };
-        if (wiki && wiki.auras) Object.keys(wiki.auras).forEach(add);
-        if (wiki && wiki.fx) for (const c of Object.values(wiki.fx)) Object.keys(c).forEach(add);
+        if (wiki) {
+            const idx = auraIndex();
+            idx.enh.forEach(e => add(e.name));
+            idx.cons.forEach(e => add(e.name));
+            idx.legacyProcs.forEach(e => add(e.name));
+            idx.cls.forEach(m => m.forEach(e => add(e.name)));
+        }
         Object.keys(seen).forEach(add);
         return [...out.values()];
     }
@@ -140,68 +145,260 @@
         try { return JSON.parse(v); } catch (e) { return null; }
     }
     function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+    const AuraMath = (() => {
+        function auraKey(n) {
+            return String(n || "").replace(/[\u2018\u2019]/g, "'").replace(/^[IVXLC0-9]+\s*-\s*/, "")
+                .replace(/\s*\(reversed\)\s*/i, "").replace(/^the\s+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+        }
+        function classKey(n) {
+            return String(n || "").toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+        }
+        function compactKey(n) { return classKey(n).replace(/[^a-z0-9]/g, ""); }
+        function baseClassName(n) {
+            return classKey(n).replace(/^pvp test\s*[|:-]\s*/, "")
+                .replace(/\s+(member\s+(preview|test|trial)|tester|test|preview|mini pet coming soon)$/, "").trim();
+        }
+        function lowerIsBetter(stat) { return /\bcosts?\b|cooldown|consumption|\btaken\b|incoming/i.test(String(stat)); }
+        function informative(effects) {
+            return Array.isArray(effects) && effects.some(e => e && e.stat && e.stat !== "Marker");
+        }
+        function effectValue(e, n, max) {
+            let k = Math.max(1, Math.floor(Number(n) || 1));
+            if (Number(max) > 1) k = Math.min(k, Math.floor(Number(max)));
+            const val = Number(e && e.val);
+            if (!e || e.op === "flag" || !isFinite(val)) return null;
+            if (e.op === "mul") return e.perStack ? Math.pow(val, k) : val;
+            if (!e.perStack) return val;
+            return val * (e.afterFirst ? k - 1 : k);
+        }
+        function num(v) { return String(+Number(v).toFixed(2)); }
+        function valText(e) {
+            return e.op === "mul" ? "x" + num(e.val) : (Number(e.val) < 0 ? "-" : "+") + num(Math.abs(Number(e.val))) + (e.unit || "");
+        }
+        function effectText(effects) {
+            const list = (effects || []).filter(e => e && e.stat && e.stat !== "Marker"), out = [];
+            const sameAs = (x, e) => x.stat === e.stat && x.op === e.op;
+            for (const e of list) {
+                if (e.op === "flag" || !isFinite(Number(e.val))) { out.push(String(e.stat)); continue; }
+                if (e.afterFirst) {
+                    if (!list.some(x => !x.afterFirst && sameAs(x, e))) out.push(e.stat + " " + valText(e) + " per extra stack");
+                    continue;
+                }
+                let t = e.stat + " " + valText(e) + (e.perStack ? " per stack" : "");
+                const more = list.find(x => x.afterFirst && sameAs(x, e));
+                if (more) t += " (" + valText(more) + " per extra stack)";
+                out.push(t);
+            }
+            return out.join("; ");
+        }
+        function totals(items) {
+            const stats = new Map(), flags = [];
+            for (const it of items || []) {
+                if (!it) continue;
+                const max = Number(it.max) > 1 ? Math.floor(Number(it.max)) : 0;
+                const n = Math.max(1, Math.floor(Number(it.n) || 1));
+                const stacks = max ? Math.min(n, max) : n;
+                for (const e of it.effects || []) {
+                    if (!e || !e.stat) continue;
+                    const v = effectValue(e, n, max);
+                    if (v === null) { flags.push({ stat: String(e.stat), from: it.name }); continue; }
+                    const mul = e.op === "mul";
+                    const key = String(e.stat).toLowerCase() + (mul ? "|x" : "");
+                    let s = stats.get(key);
+                    if (!s) {
+                        s = { key, stat: String(e.stat), op: mul ? "mul" : "add", v: mul ? 1 : 0, pct: e.unit === "%",
+                            flip: lowerIsBetter(e.stat), auras: [], stacks: 0, from: it.name };
+                        stats.set(key, s);
+                    }
+                    s.v = mul ? s.v * v : s.v + v;
+                    if (s.auras.indexOf(it.name) < 0) s.auras.push(it.name);
+                    if (e.perStack && stacks > 1) s.stacks = Math.max(s.stacks, stacks);
+                }
+            }
+            const list = Array.from(stats.values());
+            for (const s of list) s.v = +s.v.toFixed(4);
+            return { stats: list, flags };
+        }
+        function each(obj, fn) { if (obj && typeof obj === "object") for (const k of Object.keys(obj)) fn(k, obj[k]); }
+        function words(n) { return classKey(n).split(/[^a-z0-9']+/).filter(Boolean); }
+        function buildIndex(db) {
+            const d = db || {}, legacy = d.legacy || {}, alias = d.alias || {};
+            const idx = { cls: new Map(), clsCompact: new Map(), clsAlias: new Map(), legacyFx: new Map(), enh: new Map(),
+                cons: new Map(), legacyProcs: new Map(), boss: new Map(), anyBoss: new Map(), limit: new Map() };
+            const put = (map, name, rec, boss, extra) => {
+                const k = auraKey(name);
+                if (k && !map.has(k)) map.set(k, Object.assign({ name: String(name), rec, boss: boss || "" }, extra || {}));
+            };
+            const v2Names = new Set();
+            const limits = (auras, isLegacy) => each(auras, (n, r) => {
+                const m = Number(r && r.max), k = auraKey(n);
+                if (!isLegacy) v2Names.add(k);
+                if (!(m > 1) || !k || (isLegacy && v2Names.has(k))) return;
+                idx.limit.set(k, idx.limit.has(k) && idx.limit.get(k) !== m ? 0 : m);
+            });
+            const classMap = (map, cls, m) => {
+                const exact = String(cls).toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim();
+                if (!map.has(exact)) map.set(exact, m);
+            };
+            each(d.classes, (cls, auras) => {
+                const m = new Map();
+                each(auras, (n, r) => put(m, n, r));
+                classMap(idx.cls, cls, m);
+                limits(auras, false);
+            });
+            each(d.classes, cls => {
+                const m = idx.cls.get(String(cls).toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim());
+                if (!idx.cls.has(classKey(cls))) idx.cls.set(classKey(cls), m);
+                if (!idx.clsCompact.has(compactKey(cls))) idx.clsCompact.set(compactKey(cls), m);
+            });
+            each(alias.classes, (from, to) => {
+                const m = idx.cls.get(classKey(to));
+                if (m && !idx.clsAlias.has(compactKey(from))) idx.clsAlias.set(compactKey(from), m);
+            });
+            each(legacy.fx, (cls, auras) => {
+                const m = new Map();
+                each(auras, (n, r) => put(m, n, r));
+                idx.legacyFx.set(compactKey(cls), m);
+                limits(auras, true);
+            });
+            each(d.enhancements, (n, r) => put(idx.enh, n, r));
+            each(d.consumables, (n, r) => put(idx.cons, n, r, "", { item: n }));
+            each(alias.consumables, (aura, item) => {
+                const r = d.consumables && d.consumables[item];
+                if (r) put(idx.cons, aura, r, "", { item });
+            });
+            each(d.consumables, (n, r) => {
+                const m = /^scroll of\s+(.+)$/i.exec(n);
+                const k = m && auraKey(m[1].replace(/\s*\(\d+\)\s*$/, ""));
+                if (k && !idx.enh.has(k)) put(idx.cons, m[1].replace(/\s*\(\d+\)\s*$/, ""), r, "", { item: n });
+            });
+            each(legacy.auras, (n, r) => put(idx.legacyProcs, n, r));
+            each(d.bosses, (b, v) => {
+                const m = new Map(), bw = words(b);
+                each(v && v.auras, (n, r) => {
+                    put(m, n, r, b);
+                    put(idx.anyBoss, n, r, b);
+                    const t = / to ([A-Z][\w' ,]*)$/.exec(String(n));
+                    if (t && words(t[1]).every(w => bw.indexOf(w) >= 0)) {
+                        const head = String(n).slice(0, t.index);
+                        put(m, head, r, b);
+                        put(idx.anyBoss, head, r, b);
+                    }
+                });
+                idx.boss.set(classKey(b), m);
+            });
+            return idx;
+        }
+        function classAuras(idx, name) {
+            if (!idx || !name) return null;
+            const exact = String(name).toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim();
+            const tryKey = n => idx.cls.get(classKey(n)) || idx.clsCompact.get(compactKey(n)) || idx.clsAlias.get(compactKey(n)) || null;
+            const base = baseClassName(name);
+            return idx.cls.get(exact) || tryKey(name) || (base && base !== classKey(name) ? tryKey(base) : null);
+        }
+        function legacyAuras(idx, name) {
+            if (!idx || !name) return null;
+            return idx.legacyFx.get(compactKey(name)) || idx.legacyFx.get(compactKey(baseClassName(name))) || null;
+        }
+        function shape(hit, src) {
+            const r = hit.rec || {};
+            const typed = Array.isArray(r.effects);
+            return { name: hit.name, effects: typed ? r.effects : null,
+                text: typed ? effectText(r.effects) : String(r.t || r.e || ""),
+                max: Number(r.max) || 0, dur: Number(r.dur) || 0, on: r.on || "", src: src || r.src || r.from || "", from: r.from || "",
+                low: !!r.s };
+        }
+        function withFallback(v2, old) {
+            const out = Object.assign({}, v2);
+            if (old) {
+                out.effects = old.effects;
+                out.text = old.text;
+                out.low = old.low;
+                if (!(out.max > 1)) out.max = old.max;
+                if (!out.dur) out.dur = old.dur;
+            }
+            return out;
+        }
+        function onMatches(rec, self) {
+            const on = rec && rec.on;
+            return self ? on === "you" || on === "self" : on === "target";
+        }
+        function lookup(idx, name, opt) {
+            const o = opt || {}, k = auraKey(name);
+            const res = { subject: o.subject || "", cls: null, enh: null, boss: null };
+            if (!idx || !k) return res;
+            if (o.cls) {
+                const m = classAuras(idx, o.cls), hit = m && m.get(k);
+                const l = legacyAuras(idx, o.cls), lh = l && l.get(k);
+                if (hit) res.cls = informative(hit.rec && hit.rec.effects) || !lh ? shape(hit) : withFallback(shape(hit), shape(lh));
+                else if (lh) res.cls = shape(lh);
+            }
+            if (o.procs) {
+                const self = res.subject !== "target";
+                const found = [];
+                const eh = idx.enh.get(k), ch = idx.cons.get(k), lp = idx.legacyProcs.get(k);
+                if (eh) found.push(shape(eh));
+                if (ch) found.push(shape(ch, ch.item));
+                if (lp) for (const r of Array.isArray(lp.rec) ? lp.rec : [lp.rec]) found.push(shape({ name: lp.name, rec: r }));
+                res.enh = found.find(x => onMatches(x, self)) || found[0] || null;
+            }
+            if (o.monster) {
+                const bm = o.boss ? idx.boss.get(classKey(o.boss)) : null;
+                const bh = (bm && bm.get(k)) || (o.bossOnly ? null : idx.anyBoss.get(k));
+                if (bh) { res.boss = shape(bh); res.boss.boss = bh.boss; }
+            }
+            return res;
+        }
+        function agreedLimit(idx, name) { return (idx && idx.limit.get(auraKey(name))) || 0; }
+        return { auraKey, classKey, compactKey, baseClassName, lowerIsBetter, informative, effectValue, effectText, totals,
+            buildIndex, classAuras, lookup, agreedLimit };
+    })();
+    const EMPTY_DATA = { schema: 2, classes: {}, enhancements: {}, consumables: {}, bosses: {} };
     function loadWiki() {
         if (!wiki && window.__mvsAuraData) wiki = window.__mvsAuraData;
         if (wiki || wikiLoading) return;
         wikiLoading = true;
-        fetch("auradata.json").then(r => r.ok ? r.json() : null).then(j => { wiki = j || { classes: {} }; })
-            .catch(() => { wiki = { classes: {} }; });
+        if (typeof DecompressionStream !== "function") {
+            console.warn("[auraoverlay] DecompressionStream is missing: aura effects are not shown.");
+            wiki = EMPTY_DATA;
+            return;
+        }
+        fetch("auradata.v2.json.gz")
+            .then(r => {
+                if (!r.ok || !r.body) throw new Error("HTTP " + r.status);
+                return new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).json();
+            })
+            .then(j => {
+                if (j && j.schema === 2) { wiki = j; return; }
+                console.warn("[auraoverlay] auradata.v2.json.gz: unexpected schema " + (j && j.schema));
+                wiki = EMPTY_DATA;
+            })
+            .catch(e => { console.warn("[auraoverlay] aura data failed to load: " + e); wiki = EMPTY_DATA; });
     }
-    function normClass(n) { return String(n || "").toLowerCase().replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim(); }
+    let idxCache = null, idxFor = null;
+    function auraIndex() {
+        if (idxFor !== wiki) { idxCache = AuraMath.buildIndex(wiki); idxFor = wiki; }
+        return idxCache;
+    }
     function limitIn(text) {
         const m = text.match(/up\s+to\s+(\d+)\s*(?:times|stacks)/i) || text.match(/max(?:imum)?(?:\s+of)?\s+(\d+)\s+stacks?/i)
             || text.match(/(\d+)\s+stacks?\s+max/i) || text.match(/stacks?\s+up\s+to\s+(\d+)/i);
         return m && +m[1] > 1 ? +m[1] : 0;
     }
-    function wikiInfo(aura, cls) {
-        const key = cls + "|" + aura;
+    function auraInfo(a, cls) {
+        const monster = a.casterType === "m";
+        const mine = a.casterType === "p" && a.casterId === state.myId;
+        const tName = state.target && state.target.mapId != null ? String(state.target.name || "") : "";
+        const unknownBoss = !a.casterType && !!tName && !!wiki && auraIndex().boss.has(AuraMath.classKey(tName));
+        const boss = (monster || unknownBoss) && state.target ? String(state.target.name || "") : "";
+        const opt = { cls, procs: mine || !monster, monster: monster || unknownBoss, bossOnly: unknownBoss, boss,
+            subject: a.who === "t" ? "target" : "self" };
+        const key = [a.name, cls, opt.procs ? 1 : 0, opt.monster ? boss : "-", opt.subject].join("|");
         if (key in wikiCache) return wikiCache[key];
         if (!wiki) return null;
-        const skills = wiki.classes[normClass(cls)] || [];
-        let base = aura.replace(/^[IVXLC0-9]+\s*-\s*/, "");
-        const reversed = /\(reversed\)/i.test(base);
-        const core = base.replace(/\s*\(reversed\)\s*/i, "").replace(/^the\s+/i, "").trim();
-        const coreRe = new RegExp("^(?:the\\s+)?" + core.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*:\\s*(.+)$", "i");
-        let text = "", from = "";
-        for (const s of skills) {
-            if (/reversed/i.test(s.n) !== reversed) continue;
-            for (const line of String(s.d).split("\n")) {
-                const m = line.trim().match(coreRe);
-                if (m) { text = m[1]; from = s.n; break; }
-            }
-            if (text) break;
-        }
-        let all = "";
-        if (core.length > 2) {
-            const nameRe = new RegExp("(?<![\\w])" + base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\w])", "i");
-            const hits = [];
-            for (const s of skills) {
-                for (const sent of String(s.d).replace(/\n/g, " ").split(/(?<=[.!?])\s+/)) {
-                    if (nameRe.test(sent)) hits.push({ s: s.n, t: sent.trim() });
-                }
-            }
-            all = hits.map(h => h.t).join(" ");
-            const says = h => (/\b(appl|grant|summon|gain|increas|reduc|decreas|restor|heal)/i.test(h.t) ? 0 : 1);
-            hits.sort((a, b) => says(a) - says(b));
-            if (!text && hits.length) { text = hits.slice(0, 2).map(h => h.t).join(" "); from = hits[0].s; }
-        }
-        const max = limitIn(all || text);
-        const info = text ? { text, from, max } : null;
-        wikiCache[key] = info;
-        return info;
-    }
-    let enhIndex = null;
-    function enhInfo(name, who) {
-        if (!wiki || !wiki.auras) return null;
-        if (!enhIndex) {
-            enhIndex = {};
-            for (const k of Object.keys(wiki.auras)) enhIndex[k.toLowerCase().replace(/[‘’]/g, "'")] = wiki.auras[k];
-        }
-        const e = enhIndex[String(name).toLowerCase().replace(/[‘’]/g, "'")];
-        if (!e) return null;
-        if (!Array.isArray(e)) return e;
-        const on = who === "t" ? "target" : "you";
-        return e.find(x => x.on === on) || e[0];
+        const res = AuraMath.lookup(auraIndex(), a.name, opt);
+        wikiCache[key] = res;
+        return res;
     }
     function limitFromDesc(desc) {
         if (!desc) return 0;
@@ -339,7 +536,7 @@
 .mvs-aw .top .by.you { color: #9A8F7A; }
 .mvs-aw .pls { display: flex; flex-wrap: wrap; gap: .2em; margin: .2em 0 0 2.4em; }
 .mvs-aw .pl { padding: 0 .4em; border-radius: .6em; font-size: .85em; font-weight: 600; color: var(--c);
-  border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); white-space: normal; max-width: 100%; }
+  border: 1px solid var(--c); background: rgba(255, 255, 255, 0.14); background: color-mix(in srgb, var(--c) 18%, transparent); white-space: normal; max-width: 100%; }
 .mvs-aw .row.scroll { border-color: #F08A24; background: rgba(70,32,6,.55); }
 .mvs-aw .row.scroll .tag { background: #F08A24; color: #1A0E04; }
 .mvs-aw .flt { display: flex; flex-wrap: wrap; gap: .25em; margin: 0 .2em .3em; }
@@ -667,7 +864,7 @@
             const h = hud[name] || {}, a = byName[name] || {};
             const fromCast = a._ts && a.dur > 0 ? a._ts + a.dur * 1000 : null;
             const fromHud = h.end > 0 && clockOffset !== null ? h.end + clockOffset : null;
-            const end = fromCast !== null && fromHud !== null ? Math.max(fromCast, fromHud) : (fromCast ?? fromHud);
+            const end = fromCast !== null && fromHud !== null ? Math.max(fromCast, fromHud) : (fromCast != null ? fromCast : fromHud);
             out.push({ key: who + ":" + name, who, name, n: Math.max(1, Number(h.n) || Number(a.val) || 1),
                 dur: Number(h.dur) || Number(a.dur) || 0, end, icon: h.icon || a.icon || "",
                 casterType: a.casterType, casterId: a.casterId, casters: casters[name] || [], seq: Number(h.seq) || 0 });
@@ -817,49 +1014,26 @@
         const info = casterInfo[c.k];
         return info ? info.cls : "";
     }
-    function fxInfo(name, cls) {
-        if (!wiki || !wiki.fx || !cls) return null;
-        const f = wiki.fx[normClass(cls)];
-        if (!f) return null;
-        const base = String(name).replace(/^[IVXLC0-9]+\s*-\s*/, "").replace(/\s*\(reversed\)\s*/i, "").replace(/^the\s+/i, "").trim();
-        if (f[base]) return f[base];
-        const lower = base.toLowerCase();
-        for (const k of Object.keys(f)) if (k.toLowerCase() === lower) return f[k];
-        return null;
-    }
     function procBuffOn(enh, name, list) {
         const src = String(enh.src || ""), i = src.indexOf(" (");
         const buff = (i > 0 ? src.slice(0, i) : src).trim().toLowerCase();
         return !!buff && buff !== String(name).toLowerCase() && list.some(x => x.who === "me" && String(x.name).toLowerCase() === buff);
     }
     const lastLimit = {};
-    let agreed = null;
-    function agreedLimit(name) {
-        if (!wiki || !wiki.fx) return 0;
-        if (!agreed) {
-            agreed = {};
-            for (const lines of Object.values(wiki.fx)) {
-                for (const k of Object.keys(lines)) {
-                    const m = lines[k].max, key = k.toLowerCase();
-                    if (!(m > 1)) continue;
-                    agreed[key] = key in agreed && agreed[key] !== m ? 0 : m;
-                }
-            }
-        }
-        const base = String(name).replace(/^[IVXLC0-9]+\s*-\s*/, "").replace(/\s*\(reversed\)\s*/i, "").replace(/^the\s+/i, "").trim();
-        return agreed[base.toLowerCase()] || 0;
-    }
+    function agreedLimit(name) { return wiki ? AuraMath.agreedLimit(auraIndex(), name) : 0; }
     function decorate(list, now) {
         for (const a of list) {
             a.left = a.end != null ? (a.end - now) / 1000 : null;
             const mine = a.casterType === "p" && a.casterId === state.myId;
             const ccls = casterClass(a);
-            a.wiki = ccls ? wikiInfo(a.name, ccls) : null;
-            a.fx = ccls ? fxInfo(a.name, ccls) : null;
-            a.fxCls = ccls;
-            a.enh = mine || a.casterType !== "m" ? enhInfo(a.name, a.who) : null;
-            if (a.who === "me" && mine && a.enh && a.enh.on === "you" && procBuffOn(a.enh, a.name, list)) { a.wiki = null; a.fx = null; }
-            a.max = limitFromDesc(descs[a.name]) || (a.wiki ? a.wiki.max : 0) || (a.fx && a.fx.max > 1 ? a.fx.max : 0) || (a.enh ? a.enh.max : 0);
+            const info = auraInfo(a, ccls);
+            a.fx = info ? info.cls || (info.boss && !(!a.casterType && info.enh) ? info.boss : null) : null;
+            a.fxClass = !!(info && info.cls);
+            a.fxCls = info && info.cls ? ccls : info && info.boss ? info.boss.boss : ccls;
+            a.enh = info ? info.enh : null;
+            if (a.who === "me" && mine && a.enh && (a.enh.on === "you" || a.enh.on === "self") && procBuffOn(a.enh, a.name, list)) { a.fx = null; a.fxClass = false; }
+            a.eff = a.fx && a.fx.text && !a.fx.low ? a.fx.effects : a.enh && a.enh.text ? a.enh.effects : null;
+            a.max = limitFromDesc(descs[a.name]) || (a.fx && a.fx.max > 1 ? a.fx.max : 0) || (a.enh ? a.enh.max : 0);
             if (a.max > 1) lastLimit[a.name] = a.max;
             else if (!a.max && !(a.casters && a.casters.length)) a.max = lastLimit[a.name] || agreedLimit(a.name);
             a.cnt = a.max > 1 ? Math.min(a.n, a.max) : a.n;
@@ -868,9 +1042,9 @@
             a.stacks = a.max > 1 || a.most > 1;
             a.full = a.max > 1 && a.cnt >= a.max;
             a.sp = special(a.name);
-            if (a.sp && a.wiki && a.sp.kind !== "noheal") a.sp = null;
-            if (!a.sp && !a.wiki && a.enh && /^Scroll of/i.test(a.enh.src || "")) {
-                a.sp = { kind: "scroll", tag: "SCROLL", note: a.enh.src + ": " + a.enh.t };
+            if (a.sp && a.fxClass && a.sp.kind !== "noheal") a.sp = null;
+            if (!a.sp && !a.fxClass && a.enh && /^Scroll of/i.test(a.enh.src || "")) {
+                a.sp = { kind: "scroll", tag: "SCROLL", note: a.enh.src + ": " + a.enh.text };
             }
         }
         const pins = getPins(), order = getOrder();
@@ -909,11 +1083,11 @@
         return `×${a.cnt}`;
     }
     function summary(a) {
-        if (a.fx) return a.fx.e;
-        if (a.enh) return a.enh.t.replace(/;\s*/g, ", ");
         const d = descs[a.name];
+        if (a.fx && a.fx.text && !a.fx.low) return a.fx.text;
+        if (a.enh && a.enh.text) return a.enh.effects ? a.enh.text : a.enh.text.replace(/;\s*/g, ", ");
         if (d) return String(d).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-        if (a.wiki) return a.wiki.text;
+        if (a.fx && a.fx.text) return a.fx.text;
         return a.sp ? a.sp.note : "";
     }
     function rowHtml(a, compact) {
@@ -933,7 +1107,7 @@
             }
             lines.push(`<b>Duration:</b> ${a.dur > 0 ? a.dur + "s" : "until removed"}`);
             if (sum) lines.push(`<b>Gives:</b> <span class="wd">${esc(sum)}</span>`);
-            const from = a.fx ? a.fx.from + " (" + a.fxCls + ")" : a.wiki && a.wiki.from ? a.wiki.from + " (" + a.fxCls + ")" : a.enh ? a.enh.src : "";
+            const from = a.fx ? (a.fx.from || a.fx.name) + " (" + a.fxCls + ")" : a.enh ? a.enh.src : "";
             if (from) lines.push(`<i>From ${esc(from)}, AQW Wiki</i>`);
             if (a.sp && sum !== a.sp.note) lines.push(esc(a.sp.note));
             info = `<div class="info">${lines.join("<br>")}</div>`;
@@ -971,6 +1145,27 @@
             if (heal) flags.set("noheal:" + a.name, [`No heal (${a.name})`, PILL.dot]);
             else if (/^focus$|taunt/i.test(a.name) || (a.sp && a.sp.tag === "TAUNT")) flags.set("enrage:" + a.name, [`Taunted (${a.name})`, PILL.scroll]);
             else if ((a.sp && a.sp.kind === "enrage") || a.group === "enrage") flags.set("enrage:" + a.name, [a.name, PILL.scroll]);
+            if (a.eff) {
+                const t = AuraMath.totals([{ name: a.name, n: a.cnt, max: a.max, effects: a.eff }]);
+                for (const s of t.stats) {
+                    const key = s.key;
+                    const e = sums.get(key) || { stat: s.stat, v: s.op === "mul" ? 1 : 0, pct: s.pct, flip: s.flip, n: 0, stacks: 0, from: a.name, mul: s.op === "mul" };
+                    e.v = e.mul ? e.v * s.v : e.v + s.v;
+                    e.n++;
+                    if (s.stacks > 1) e.stacks = s.stacks;
+                    sums.set(key, e);
+                }
+                for (const f of t.flags) {
+                    const st = f.stat.toLowerCase();
+                    if (st === "dot") flags.set("dot", ["Damage over time", PILL.dot]);
+                    else if (st === "hot") flags.set("hot", ["Heal over time", PILL.hot]);
+                    else if (st === "decay") flags.set("noheal:" + a.name, [`No heal (${a.name})`, PILL.dot]);
+                    else if (st === "focus") flags.set("enrage:" + a.name, [`Taunted (${a.name})`, PILL.scroll]);
+                    else if (st === "stun") flags.set("x:stun", ["Stun", PILL.debuff]);
+                    else if (st !== "marker") flags.set("f:" + st, [f.stat, PILL.neutral]);
+                }
+                continue;
+            }
             const parts = [];
             for (const c of a.cl || []) {
                 if (statOf(c.t)) { parts.push(c); continue; }
@@ -994,12 +1189,16 @@
                 sums.set(s.key, e);
             }
         }
-        const fmt = e => (e.v > 0 ? "+" : e.v < 0 ? "−" : "") + (+Math.abs(e.v).toFixed(1)) + (e.pct ? "%" : "");
+        const delta = e => e.mul ? +(e.v - 1).toFixed(4) : e.v;
+        const fmt = e => e.mul ? "×" + (+e.v.toFixed(2))
+            : (e.v > 0 ? "+" : e.v < 0 ? "−" : "") + (+Math.abs(e.v).toFixed(1)) + (e.pct ? "%" : "");
+        const good = e => e.flip ? delta(e) < 0 : delta(e) > 0;
         const note = e => e.n > 1 ? e.n + " auras" : e.stacks > 1 ? e.stacks + " stacks" : esc(e.from);
-        const line = e => `<div class="ql"><span class="qv ${(e.flip ? e.v < 0 : e.v > 0) ? "good" : "bad"}">${fmt(e)}</span>` +
+        const line = e => `<div class="ql"><span class="qv ${good(e) ? "good" : "bad"}">${fmt(e)}</span>` +
             `<span class="qs">${esc(e.stat)}</span><span class="qn">${note(e)}</span></div>`;
-        const all = [...sums.values()].filter(e => e.v !== 0).sort((x, y) => Math.abs(y.v) - Math.abs(x.v));
-        const gains = all.filter(e => e.flip ? e.v < 0 : e.v > 0), losses = all.filter(e => !(e.flip ? e.v < 0 : e.v > 0));
+        const size = e => Math.abs(e.mul ? delta(e) * 100 : e.v);
+        const all = [...sums.values()].filter(e => delta(e) !== 0).sort((x, y) => size(y) - size(x));
+        const gains = all.filter(good), losses = all.filter(e => !good(e));
         let html = "";
         if (gains.length) html += `<div class="qh">Gains</div>` + gains.map(line).join("");
         if (losses.length) html += `<div class="qh">Losses</div>` + losses.map(line).join("");
