@@ -2,6 +2,8 @@
 
 **Download `MVS_v2-5-1.apk` below.** Install it over your current MVS. Your accounts, settings and scripts stay.
 
+`MVS_v2-5-0.apk` is the older build, kept here for history. It had 104 downloads by January 1; its counter restarted when the file was uploaded again on January 2. Do not install it: it has the bug that 2.5.1 fixes.
+
 ## Fixes
 
 <details>
