@@ -1,8 +1,8 @@
 # MVS version file, read by the app to offer updates and show notices.
-version: 2.5.0
+version: 2.5.1
 release_url: https://github.com/Arglax/MVS/releases/latest
-apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v2-5-0.apk
-notice_id: 2026-12-31-2.5.0
-notice_max_version: 2.4.1
-notice_title: MVS 2.5 is out
-notice_text: Faster in full rooms, back to your map and script after a disconnect, Free memory, Basic UI and safer logins. Install it over this version. Your accounts, settings and scripts stay.
+apk_url: https://github.com/Arglax/MVS/releases/latest/download/MVS_v2-5-1.apk
+notice_id: 2027-01-02-2.5.1
+notice_max_version: 2.5.0
+notice_title: MVS 2.5.1 fix
+notice_text: Fixes MVS not opening after a crash when a drop option is on. Install it over this version. Your accounts, settings and scripts stay.

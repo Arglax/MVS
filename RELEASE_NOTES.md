@@ -1,9 +1,20 @@
-# MVS v2.5.0
+# MVS v2.5.1
 
-**Download `MVS_v2-5-0.apk` below.** Install it over your current MVS. Your accounts, settings and scripts stay.
+**Download `MVS_v2-5-1.apk` below.** Install it over your current MVS. Your accounts, settings and scripts stay.
+
+## Fixes
+
+<details>
+<summary>What 2.5.1 fixes (tap to open)</summary>
+
+- **MVS crashed and would not open again.** This hit players who had a drop option turned on (Accept AC drops, Accept all drops or Reject all drops). MVS now opens normally. Install 2.5.1 over your current MVS and your accounts stay.
+- **Game would not load on a very old Android System WebView.** MVS now tells you to update WebView in the Play Store. Before, it only said to close MVS and open it again.
+- **Better problem reports.** A report now says what went wrong just before a crash, so the next fixes come faster. No names or account data are in it.
+
+</details>
 
 > [!IMPORTANT]
-> **Download:** `MVS_v2-5-0.apk` below, about 66 MB.
+> **Download:** `MVS_v2-5-1.apk` below, about 66 MB.
 >
 > **64-bit ARM phones only.** It does not install on 32-bit phones, x86 devices or PC emulators.
 >
